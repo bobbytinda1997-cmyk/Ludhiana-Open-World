@@ -1,0 +1,72 @@
+# LUDHIANA: CITY ROADS — v0.1
+An original native 3D open-world prototype in Godot Engine. Explore a fictionalized, Ludhiana-inspired Punjab city and countryside with third-person walking, driving, traffic, pedestrians, day/night, and delivery jobs.
+
+## Play on Windows (no coding necessary)
+1. Extract this ZIP to a folder (do not run it from inside the ZIP).
+2. Install or download **Godot Engine 4.8** from https://godotengine.org/download/ . This is a free game engine. The standard version is sufficient; .NET is not required.
+3. Open Godot's Project Manager, choose **Import**, select `Ludhiana_Open_World/project.godot`, and open the project.
+4. Press **F6** if Main.tscn is open, or **F5** to run the whole game. The game opens directly into free roam.
+
+Alternatively, put the Godot executable in this project folder as `Godot.exe`, or on your PATH, then double-click `Play_Windows.bat`.
+
+The initial scene generates the closest nine city tiles immediately and continues streaming more tiles while you play. A modest delay on first launch can occur. GL Compatibility is selected for broader Windows GPU support.
+
+## What is included
+- Approximately **6 km × 6 km of explorable procedural terrain (36 km²)**, bounded by +/- 3 km in both directions, with continuous chunk streaming.
+- Ludhiana-inspired districts: Old Ludhiana/Clock Tower, Model Town, Sarabha Nagar, PAU-inspired green campus, Ferozepur Road, Industrial Area, railway junction, South City, Sahnewal-inspired airfield, and Punjab farmland.
+- Roads with left-hand traffic, zebra crossings, sidewalks, a drivable flyover, street trees, shop fronts, industrial warehouses, residential properties, and an open roadside fuel plaza.
+- Eight original vehicle categories: hatchback, sedan, SUV, auto rickshaw, scooter, tractor, goods truck, city bus. All can be driven if you find them parked (traffic vehicles must be stopped before you can enter). Vehicles have different size, speed, acceleration and steering parameters.
+- Third-person walking, sprinting, jumping, collision, orbiting follow camera, enter/exit vehicles, basic arcade driving, braking, synthetic horn, time-of-day changes, and headlights after dark.
+- AI lane-following traffic, animated walking pedestrians, live minimap, full world map, discovery notices, and three repeatable driving jobs.
+- Job earnings and completed job count save locally in Godot's user-data folder. All source scripts and original procedural geometry are editable.
+
+## Controls
+| Key | Action |
+|---|---|
+| WASD / Arrow keys | Move / accelerate, reverse, steer |
+| Mouse | Orbit camera |
+| Shift | Sprint while walking |
+| Space | Jump while walking / brake while driving |
+| E | Enter a nearby parked or stopped vehicle; exit once stopped |
+| C | Change camera distance |
+| M | Open/close the city map |
+| 1 | Clock Tower Courier (₹850) |
+| 2 | Factory Supply Run (₹1,300) |
+| 3 | Airport Express (₹1,800) |
+| X | Cancel active job |
+| H | Vehicle horn |
+| T | Advance time of day by 4 hours |
+| L | Toggle automatic nighttime headlights |
+| R | Recover to the nearest road |
+| F1 | Show/hide controls panel |
+| Esc | Pause/resume; releases captured mouse |
+
+### Your first job
+At spawn, the silver SUV is nearby. Press **E** to enter it. Press **1** for the Clock Tower Courier job. Drive to the yellow marker near the clock tower, collect the parcel automatically within 17 m, then follow the yellow objective on the minimap to Model Town. Stay in a vehicle for delivery. Press **M** for the whole map. Complete more jobs to earn rupees.
+
+## Source and verification
+- `Main.tscn` — game entry scene
+- `scripts/game.gd` — game, player, vehicle spawning, AI, jobs, save, lighting, HUD and test
+- `scripts/city.gd` — deterministic world generator, districts, original street architecture, batching and chunk streaming
+- `scripts/vehicle.gd` — vehicle models/handling
+- `scripts/visual.gd` — geometry and pedestrian models
+- `scripts/map_view.gd` — live minimap and world map
+
+The native project was parsed and tested with Godot 4.8. The headless smoke test verifies generated city tiles, car entry and exit, actual vehicle movement, eight vehicle models, delivery triggers, distant chunk streaming, and map toggle. A normal headless run also completed for 300 frames without runtime errors. A full interactive graphical playtest and performance benchmark on Windows have not been carried out.
+
+Developer test (optional):
+```sh
+godot --headless --path Ludhiana_Open_World -- --smoke-test
+```
+The test creates a temporary game reward then restores the saved balance and job count.
+
+## Important scope and limitations
+This is **v0.1, a playable prototype**, not a finished AAA game. The street plan is a fictionalized grid inspired by district names, NOT a verified reproduction of real Ludhiana streets or exact landmark architecture. Building and vehicle meshes are procedural, stylized 3D placeholders, not high-fidelity art or real licensed vehicle brands. Building interiors, complex vehicle damage, traffic signals/realistic routing, advanced combat, multiplayer and voice acting are not implemented. Most buildings are collision-enabled facades; the fuel plaza, roads and city grounds are explorable. NPC traffic is simple lane-following rather than a full GTA-style traffic simulation. Performance depends on hardware.
+
+The project uses original code, geometry, fictional shop signs and synthetic sound effects; it does not include GTA maps, logos, characters, music or assets. No soundtrack is included. Godot is a separate engine under its own license. This ZIP contains the game project/source, not a precompiled Windows executable; a Windows build requires matching Godot Windows export templates.
+
+## Next development milestones
+1. Replace the fictional road grid with a licensed open geospatial map of Ludhiana, including real road geometry, verified elevation and land-use data.
+2. Build a small photorealistic vertical slice with custom architecture, vegetation, road materials and authentic vehicle models.
+3. Expand NPC behaviour, intersections, day/night street lighting, vehicles, traffic incidents, economy and accessible interiors.
+4. Optimize chunks/LOD, animations and performance, then export a proper Windows executable.
