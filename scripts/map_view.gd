@@ -5,6 +5,7 @@ var player_pos=Vector3.ZERO
 var player_heading: float=0.
 var target=Vector3.ZERO
 var target_active: bool=false
+var police=Vector2.ZERO
 var full: bool=false
 var discovered: Dictionary={}
 var car_points: Array[Vector3]=[]
@@ -74,6 +75,10 @@ func _draw() -> void:
 		p2=p2.clamp(area.position+Vector2(6,6),area.end-Vector2(6,6))
 		if area.has_point(p2): draw_dashed_line(p2,pt,Color("f1cc70"),2.0,6.0)
 		draw_circle(pt,7.,Color("262b27")); draw_circle(pt,5.,Color("f2cb72")); draw_circle(pt,2.,Color("624a21"))
+	var cop=world_to_ui(police,center,meters,side,origin)
+	if area.grow(-5).has_point(cop):
+		draw_circle(cop,5.,Color.WHITE)
+		draw_circle(cop,4.,Color("167cff") if int(Time.get_ticks_msec()/350.)%2 else Color("e72435"))
 	var here=world_to_ui(Vector2(player_pos.x,player_pos.z),center,meters,side,origin)
 	if area.has_point(here):
 		var direction=Vector2(-sin(player_heading),-cos(player_heading))

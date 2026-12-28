@@ -3,10 +3,11 @@ const V = preload("res://scripts/visual.gd")
 const CELL: float = 250.0
 const LIMIT: float = 3000.0
 var LOAD_RADIUS: int = 1 if OS.has_feature("web") else 2
-const ROAD = Color("343b3b")
-const CURB = Color("8d887d")
+const ROAD = Color("373942")
+const CURB = Color("918676")
 const LINE = Color("d8d0b2")
 const GRASS = Color("667b4a")
+var asphalt:ShaderMaterial
 var loaded: Dictionary = {}
 var queue: Array[Vector2i] = []
 var last_cell = Vector2i(999,999)
@@ -34,6 +35,24 @@ var landmarks: Dictionary = {
 }
 
 func start(at: Vector3) -> void:
+	asphalt=ShaderMaterial.new()
+	asphalt.shader=Shader.new()
+	asphalt.shader.code="""
+shader_type spatial;
+varying vec3 pos;
+void vertex(){pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
+float grain(vec2 p){vec3 v=fract(p.xyx*.1031); v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);}
+void fragment(){
+ vec2 p=pos.xz;
+ float fade=1.-smoothstep(7.,45.,distance(CAMERA_POSITION_WORLD,pos));
+ float grit=(grain(floor(p*26.))-.5)*.033*fade;
+ float patch=(grain(floor(p*.27))-.5)*.006;
+ vec2 edge=abs(mod(p+vec2(125.),250.)-125.);
+ float track=abs(mod(min(edge.x,edge.y)+.9,3.6)-1.8);
+ ALBEDO=vec3(.044,.047,.052)+grit+patch-.008*(1.-smoothstep(.07,.42,track));
+ ROUGHNESS=.94;
+}
+"""
 	var ground = StaticBody3D.new(); ground.name="Terrain"; add_child(ground)
 	V.box(ground,Vector3(0,-.32,0),Vector3(LIMIT*2.+250.,.5,LIMIT*2.+250.),Color("899461"))
 	V.collision_box(ground,Vector3(0,-.36,0),Vector3(LIMIT*2.+250.,.64,LIMIT*2.+250.))
@@ -100,7 +119,7 @@ func flush() -> void:
 		var mm=MultiMesh.new(); mm.transform_format=MultiMesh.TRANSFORM_3D; mm.mesh=mesh
 		mm.instance_count=item.transforms.size()
 		for i in range(mm.instance_count): mm.set_instance_transform(i,item.transforms[i])
-		var inst=MultiMeshInstance3D.new(); inst.multimesh=mm; inst.material_override=V.mat(item.color)
+		var inst=MultiMeshInstance3D.new(); inst.multimesh=mm; inst.material_override=asphalt if item.color==ROAD else V.mat(item.color)
 		tile.add_child(inst)
 	batches.clear()
 
@@ -313,9 +332,10 @@ func _generate(cell: Vector2i) -> void:
 		if cell==Vector2i(8,5): airport(Vector3.ZERO)
 		else: field(Vector3.ZERO,236,236); build_roads(cell)
 		flush(); return
-	b(Vector3(0,-.085,0),Vector3(CELL,.13,CELL),Color("9c9a82") if not far else Color("87905d"))
+	b(Vector3(0,-.116,0),Vector3(CELL,.13,CELL),Color("9c9a82") if not far else Color("87905d"))
 	build_roads(cell)
 	if cell==Vector2i(-2,0): flyover()
+	if abs(cell.x)<=1 and cell.y==0: street_life()
 	for sx in [-1,1]:
 		for sz in [-1,1]:
 			var center=Vector3(sx*(CELL/4.+wx/4.+2.0),0,sz*(CELL/4.+wz/4.+2.0))
@@ -359,3 +379,43 @@ func _generate(cell: Vector2i) -> void:
 		b(pos+Vector3(0,3.1,0),Vector3(6.2,1.0,.18),Color("325e55"))
 		V.sign(tile,district_name.to_upper(),pos+Vector3(0,3.1,.12),0.,.37)
 	flush()
+
+func street_life():
+	for s in [-1,1]:
+		for z in range(-120,121,3):
+			if abs(z)<19: continue
+			b(Vector3(s*15.65,.163,z),Vector3(.32,.27,3.),Color("ecb733") if z%2==0 else Color("292b2b"))
+		for z in [-109,-68,-27,24,65,106]:
+			var x=19.25*s
+			b(Vector3(x,4,z),Vector3(.23,8,.23),Color("645746"))
+			b(Vector3(x,7.54,z),Vector3(2.5,.15,.15),Color("483d35"))
+			for dx in [-.93,.0,.93]:
+				b(Vector3(x+dx,7.72,z),Vector3(.16,.36,.16),Color("292a2a"))
+				if z==106 or z==-27: continue
+				for i in 6:
+					var wire=V.box(tile,Vector3(x+dx,7.86-.95*sin(PI*(i+.5)/6.),z+41.*(i+.5)/6.),Vector3(.041,.041,6.89),Color("282325"))
+					wire.rotation.x=.073*cos(PI*(i+.5)/6.)
+		for z in [29,53,-36,-76,89]:
+			var p=Vector3(s*21.8,0,z)
+			tree(p,1.53)
+			for i in 7:
+				b(p+Vector3(2.*cos(i*2.4),5.3+sin(i*1.67),2.*sin(i*2.4)),Vector3(3.35,3.,3.5),Color("507639") if i%2 else Color("375c36"),0.,"sphere")
+		for z in [26,46,67,-29,-51,-73]:
+			var p=Vector3(23.*s,0,z)
+			var c=shop_colors[(abs(z)+s+1)%6]
+			b(p+Vector3(0,1.64,0),Vector3(3.2,3.28,7.7),Color("c8a17e"))
+			solid(p+Vector3(0,1.64,0),Vector3(3.2,3.28,7.7))
+			b(p+Vector3(-s*1.62,1.26,0),Vector3(.11,2.52,6.94),Color("252c2b"))
+			b(p+Vector3(-s*1.72,.64,0),Vector3(.71,1.15,6.67),Color("865032"))
+			b(p+Vector3(-s*1.75,3.12,0),Vector3(.37,.92,7.94),c)
+			V.sign(tile,["GILL MOTORS","AMRIT CHAI","PUNJAB DA DHABA","LASSI HOUSE","SINGH CYCLES","JAGRAON SWEETS"][[26,46,67,-29,-51,-73].find(z)],p+Vector3(-s*1.96,3.12,0),-s*PI/2,.57)
+			for i in 16:
+				b(p+Vector3(-s*2.17,2.49,-3.75+i*.5),Vector3(1.64,.112,.5),c if i%2 else Color("f7e3bd"))
+				b(p+Vector3(-s*2.93,2.37,-3.75+i*.5),Vector3(.12,.24,.5),c if i%2 else Color("fff0d0"))
+				b(p+Vector3(-s*1.95,1.37,-3.+i*.4),Vector3(.23,.42,.24),Color("e4a935") if i%3 else Color("c74322"),0.,"cylinder")
+		for z in [-19,19]:
+			var p=Vector3(s*16.6,0,z)
+			b(p+Vector3(0,2.46,0),Vector3(.15,4.92,.15),Color("28292a"))
+			b(p+Vector3(0,4.35,0),Vector3(.62,1.77,.51),Color("20242a"))
+			for j in 3:
+				for face in [-1,1]: b(p+Vector3(0,4.94-.56*j,.29*face),Vector3(.39,.39,.18),[Color("c73117"),Color("cc8d26"),Color("41b661")][j],0.,"sphere")

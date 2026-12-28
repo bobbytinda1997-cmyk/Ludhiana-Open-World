@@ -20,6 +20,8 @@ var path_axis: int = 0
 var npc_dir: int = 1
 var lane_pos: float = 0.0
 var city_limit: float = 2640.0
+var beacons=[]
+var impact=0.0
 var activated: bool = false
 var brake_on: bool = false
 
@@ -35,7 +37,7 @@ func create(kind: String, col: Color, is_traffic: bool = false) -> void:
 		width=2.5; length=8.3; max_speed=23.; acceleration=7.; steer=.82; wheel_radius=.53
 	elif kind == "Goods Truck":
 		width=2.4; length=7.2; max_speed=25.; acceleration=8.; steer=.95; wheel_radius=.49
-	elif kind == "SUV":
+	elif kind in ["SUV","Patrol"]:
 		width=2.1; length=4.65; max_speed=34.; acceleration=12.; steer=1.25; wheel_radius=.46
 	elif kind == "Sedan":
 		width=1.85; length=4.65; max_speed=39.; acceleration=15.; steer=1.4; wheel_radius=.38
@@ -49,7 +51,13 @@ func create(kind: String, col: Color, is_traffic: bool = false) -> void:
 func _wheel(at: Vector3, radius: float, thickness: float) -> void:
 	var holder=Node3D.new(); holder.position=at; model.add_child(holder); wheel_nodes.append(holder)
 	var tire=V.cylinder(holder,Vector3.ZERO,Vector3(radius*2.,thickness,radius*2.),Color("202427")); tire.rotation.z=PI/2
-	var rim=V.cylinder(holder,Vector3(signf(at.x)*thickness*.53,0,0),Vector3(radius*1.14,.034,radius*1.14),Color("a5aaa8")); rim.rotation.z=PI/2
+	var rim=V.cylinder(holder,Vector3(signf(at.x)*thickness*1.02,0,0),Vector3(radius*1.14,.034,radius*1.14),Color("a5aaa8")); rim.rotation.z=PI/2
+	if at.x!=0:
+		var outer=signf(at.x)*thickness*1.31
+		for i in 5:
+			var spoke=V.box(holder,Vector3(outer,0,0),Vector3(.022,.055,radius*1.06),Color("424b52"))
+			spoke.rotation.x=i*PI/5.
+		V.sphere(holder,Vector3(outer,0,0),Vector3(.051,.132,.132),Color("b5b9bb"))
 
 func _build_model() -> void:
 	var dark=Color("213238"); var glass=Color("416a71"); var black=Color("25292b")
@@ -101,22 +109,51 @@ func _build_model() -> void:
 			_wheel(Vector3(side*width*.48,wheel_radius,length*.31),wheel_radius,.32)
 			if vehicle_type=="Goods Truck": _wheel(Vector3(side*width*.48,wheel_radius,length*.43),wheel_radius,.32)
 		return
-	var high = vehicle_type == "SUV"
-	V.box(model,Vector3(0,.58,0),Vector3(width,.55,length),paint)
-	V.box(model,Vector3(0,1.02,-.10 if high else .22),Vector3(width*.86,.57 if high else .47,length*.61 if high else length*.51),glass)
-	V.box(model,Vector3(0,1.34 if high else 1.28,-.10 if high else .22),Vector3(width*.89,.12,length*.62 if high else length*.52),paint)
-	for side in [-1,1]:
-		for z in [-length*.18,length*.17]: V.box(model,Vector3(width*.436*side,1.015,z),Vector3(.05,.55,.075),paint)
-		V.box(model,Vector3(width*.519*side,.98,-length*.23),Vector3(.23,.13,.22),paint)
-		for z in [-length*.33,length*.33]: _wheel(Vector3(side*width*.47,wheel_radius,z),wheel_radius,.24)
-		V.box(model,Vector3(side*width*.33,.69,-length*.503),Vector3(width*.23,.16,.05),Color("f7e8c9"))
-		V.box(model,Vector3(side*width*.33,.68,length*.503),Vector3(width*.23,.13,.055),Color("ba3026"))
-	V.box(model,Vector3(0,.47,-length*.508),Vector3(width*.55,.17,.075),dark)
-	V.box(model,Vector3(0,.51,length*.508),Vector3(.46,.17,.055),Color("ede2bd"))
-	V.box(model,Vector3(0,.51,-length*.538),Vector3(.41,.135,.045),Color("eee4cb"))
-
+	var suv=vehicle_type in ["SUV","Patrol"]
+	var w=width*.5; var l=length*.5
+	var h=1.77 if suv else 1.48
+	var belt=1.04 if suv else .925
+	var end=.91 if suv or vehicle_type=="Hatchback" else .62
+	var chrome=Color("b3bfc5")
+	var tint=Color("193447")
+	V.shell(model,[[.24,w*.86,-l*.95,l*.96],[.36,w*.99,-l,l],[.52,w,-l,l],[belt-.14,w,-l*.985,l*.997],[belt,w*.96,-l*.91,l*.96],[belt+.026,w*.89,-l*.62,l*.8]],paint,.23,.22)
+	V.shell(model,[[belt,w*.943,-l*.59,l*end],[h-.12,w*.818,-l*.27,l*(end-.117)],[h-.054,w*.777,-l*.218,l*(end-.16)]],tint,.13,.25)
+	V.shell(model,[[h-.101,w*.838,-l*.275,l*(end-.11)],[h-.034,w*.805,-l*.245,l*(end-.13)],[h,w*.706,-l*.16,l*(end-.19)]],paint,.21,.28)
+	for s in [-1,1]:
+		var x=s*w
+		for z in [-.66*l,.66*l]: _wheel(Vector3(x*.965,wheel_radius,z),wheel_radius,.14)
+		V.box(model,Vector3(x*.89,(belt+h)*.5,.25),Vector3(.069,h-belt,.129),black).rotation.z=s*.19
+		V.box(model,Vector3(x*.968,belt-.01,0),Vector3(.025,.029,l*1.55),chrome)
+		V.box(model,Vector3(x,.337,0),Vector3(.042,.083,l*1.95),black)
+		for z in [.025,l*.519]:
+			V.box(model,Vector3(x,belt-.135,z),Vector3(.041,.043,.204),chrome)
+		V.sphere(model,Vector3(x*1.045,belt+.066,-l*.42),Vector3(.294,.151,.201),paint)
+		V.box(model,Vector3(x*.63,belt-.19,-l*.996),Vector3(w*.42,.117,.065),Color("f6f3d9"))
+		V.box(model,Vector3(x*.642,belt-.134,l*.993),Vector3(w*.52,.156,.07),Color("c31713"))
+		V.box(model,Vector3(x*.642,belt-.12,l*1.01),Vector3(w*.41,.03,.022),Color("ff8754"))
+		V.box(model,Vector3(x*.67,.413,l*1.002),Vector3(.215,.049,.039),Color("ad261d"))
+		if suv: V.box(model,Vector3(.66*x,h+.03,.56),Vector3(.05,.06,1.96),black)
+	for s in [-1,1]:
+		V.box(model,Vector3(0,.38,s*l),Vector3(w*1.63,.115,.058),black)
+		V.box(model,Vector3(0,.6,s*(l+.043)),Vector3(.526,.143,.037),Color("faf5dd"))
+		V.sign(model,"PB 10 CR 2317",Vector3(0,.6,s*(l+.067)),0. if s==1 else PI,.058,black)
+	for i in 5: V.box(model,Vector3(0,.691+i*.044,-l*.999),Vector3(w*.808,.033,.04),dark)
+	V.box(model,Vector3(0,.82,l*.997),Vector3(.45,.039,.038),chrome)
+	V.sphere(model,Vector3(0,.885,l),Vector3(.13,.066,.04),chrome)
+	if vehicle_type=="Patrol":
+		for s in [-1,1]:
+			V.box(model,Vector3(w*s,.79,0),Vector3(.041,.202,l*1.94),Color("20345f"))
+			V.sign(model,"POLICE",Vector3(s*(w+.034),.79,-.27),s*PI/2,.169)
+			var beacon=V.box(model,Vector3(.302*s,h+.096,0),Vector3(.581,.126,.255),Color.RED if s<0 else Color.BLUE)
+			beacons.append(beacon)
+		V.sign(model,"POLICE",Vector3(0,1.035,l*.978),0.,.142,Color("162444"))
 func tick(dt: float) -> void:
 	if not activated: return
+	impact=0.
+	if vehicle_type=="Patrol":
+		for i in beacons.size():
+			var color=Color("ff1515") if i==0 else Color("145bff")
+			beacons[i].material_override=V.mat(color,.33,3. if int(Time.get_ticks_msec()/185.)%2==i else .04)
 	if driver:
 		var gas=(1.0 if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP) else 0.0) - (1.0 if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN) else 0.0)
 		var turn=(1.0 if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT) else 0.0) - (1.0 if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT) else 0.0)
@@ -138,6 +175,7 @@ func tick(dt: float) -> void:
 		for i in range(get_slide_collision_count()):
 			var cl=get_slide_collision(i)
 			if absf(cl.get_normal().y)<.5:
+				impact=absf(speed)
 				speed *= .28
 				if traffic: speed=-.7
 				break

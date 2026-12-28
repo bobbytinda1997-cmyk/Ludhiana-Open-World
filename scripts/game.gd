@@ -8,8 +8,8 @@ var player: CharacterBody3D
 var player_model: Node3D
 var player_collision: CollisionShape3D
 var camera: Camera3D
-var camera_yaw: float=0.
-var camera_pitch: float=.26
+var camera_yaw: float=.42
+var camera_pitch: float=.13
 var camera_far: bool=false
 var current_car: CharacterBody3D
 var nearest_car: CharacterBody3D
@@ -21,7 +21,7 @@ var vehicle_types=["Hatchback","Sedan","SUV","Auto Rickshaw","Scooter","City Bus
 var light: DirectionalLight3D
 var env: WorldEnvironment
 var sky_mat: ProceduralSkyMaterial
-var hour: float=8.8
+var hour: float=8.1
 var travel_distance: float=0.
 var last_pos=Vector3.ZERO
 var animation_phase: float=0.
@@ -44,7 +44,7 @@ var hud_timer: float=0.
 var environment_timer: float=0.
 var paused: bool=false
 var map_open: bool=false
-var show_controls: bool=true
+var show_controls: bool=false
 var ready_game: bool=false
 var ui_layer: CanvasLayer
 var district_label: Label
@@ -84,10 +84,11 @@ func _ready() -> void:
 	_make_hud()
 	control_panel.visible=show_controls
 	if OS.has_feature("web"):
-		light.shadow_enabled=false
+		light.shadow_enabled=true; light.directional_shadow_max_distance=56.
 		camera.far=335.0
-		env.environment.fog_density=.0055
+		env.environment.fog_density=.0035
 	_make_horn()
+	begin_patrol()
 	last_pos=player.position
 	ready_game=true
 	if not OS.has_feature("web"): Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
@@ -110,14 +111,14 @@ func _update_environment() -> void:
 	var sun=sin((hour-6.)/24.*TAU)
 	var daylight=clampf(sun*1.65+.08,.07,1.)
 	light.rotation_degrees=Vector3(-maxf(8.,sun*74.),hour*13.0-145.,0.)
-	light.light_energy=.12+daylight*1.28
+	light.light_energy=.09+daylight*.85
 	var sunset=1.-clampf(absf(hour-18.)/2.5,0.,1.) if hour>12. else 1.-clampf(absf(hour-6.)/2.5,0.,1.)
 	light.light_color=Color("fff0d8").lerp(Color("ffbd79"),sunset*.65)
-	env.environment.ambient_light_energy=.13+daylight*.60
+	env.environment.ambient_light_energy=.12+daylight*.41
 	env.environment.ambient_light_color=Color("5a7baf").lerp(Color("cbd8da"),daylight)
 	sky_mat.sky_top_color=Color("101b36").lerp(Color("649bc3"),daylight)
-	sky_mat.sky_horizon_color=Color("35485e").lerp(Color("ddd0b5"),daylight).lerp(Color("edab76"),sunset*.3)
-	env.environment.fog_light_color=Color("283b52").lerp(Color("bcbcae"),daylight)
+	sky_mat.sky_horizon_color=Color("35485e").lerp(Color("e7d6b8"),daylight).lerp(Color("edab76"),sunset*.3)
+	env.environment.fog_light_color=Color("283b52").lerp(Color("d6c6af"),daylight)
 
 func _create_player() -> void:
 	player=CharacterBody3D.new(); player.name="Player"; player.position=Vector3(18,.2,44); player.collision_layer=2; player.collision_mask=1|4; player.floor_snap_length=.5; add_child(player)
@@ -135,7 +136,7 @@ func _spawn_car(kind: String, pos: Vector3, angle: float, color: Color, is_npc: 
 	return car
 
 func _create_vehicles() -> void:
-	_spawn_car("SUV",Vector3(10.6,.05,43.),0.,Color("b3b7ae"))
+	_spawn_car("SUV",Vector3(12.6,.05,39.),0.,Color("b12d22"))
 	_spawn_car("Auto Rickshaw",Vector3(10.7,.05,70.),0.,Color("d4ac39"))
 	_spawn_car("Scooter",Vector3(-10.6,.05,-41.),PI,Color("a94a39"))
 	_spawn_car("Sedan",Vector3(-58.,.05,11.1),PI/2.,Color("486271"))
@@ -143,6 +144,10 @@ func _create_vehicles() -> void:
 	_spawn_car("Hatchback",Vector3(90.,.05,10.7),PI/2.,Color("c9aca0"))
 	for i in range(12): _spawn_traffic(player.position)
 	for i in range(12): _spawn_pedestrian(player.position)
+	for z in [23.,31.,52.,61.]:
+		var root=Node3D.new(); add_child(root); root.position=Vector3(17.1,.15,z)
+		var body=V.person(root,vehicle_colors[int(z)%8],Color("2f3542"),Color("af7754"),z>40,false)
+		pedestrians.append({"node":root,"body":body,"direction":Vector3.FORWARD,"origin":root.position,"phase":z,"speed":1.24})
 
 func _spawn_traffic(pos: Vector3) -> void:
 	var axis=traffic_rng.randi_range(0,1); var direction=1 if traffic_rng.randf()<.5 else -1
@@ -179,6 +184,9 @@ func _spawn_pedestrian(pos: Vector3) -> void:
 func _update_npcs(dt: float, focus: Vector3) -> void:
 	for v in vehicles.duplicate():
 		if not is_instance_valid(v): vehicles.erase(v); continue
+		if v==patrol:
+			v.tick(dt)
+			continue
 		if v.traffic and v.position.distance_to(focus)>420.:
 			vehicles.erase(v); v.queue_free(); continue
 		if v.traffic and v.position.distance_to(focus)<120.:
@@ -213,7 +221,7 @@ func _update_npcs(dt: float, focus: Vector3) -> void:
 		# Generate a parked civilian vehicle when exploring a distant district.
 		var parked=0
 		for v in vehicles:
-			if not v.traffic and v.position.distance_to(focus)<160.: parked+=1
+			if v.vehicle_type!="Patrol" and not v.traffic and v.position.distance_to(focus)<160.: parked+=1
 		if parked<2:
 			var cell=city.get_cell(focus)
 			var pos=Vector3(cell.x*City.CELL+city.road_width(cell.x)*.5-2.6,.06,cell.y*City.CELL+traffic_rng.randf_range(33.,104.))
@@ -258,6 +266,7 @@ func _physics_process(dt: float) -> void:
 		if discovered.size()>1: message("District discovered: "+district,3.8)
 	_find_nearest_car(focus)
 	_check_job(focus)
+	police_tick(dt,focus)
 	hour=fposmod(hour+dt*.017,24.)
 	environment_timer+=dt
 	if environment_timer>1.0: environment_timer=0.; _update_environment()
@@ -271,7 +280,7 @@ func _process(dt: float) -> void:
 		var focus=player.position+Vector3(0,1.25,0) if current_car==null else current_car.position+Vector3(0,1.15,0)
 		if current_car!=null:
 			camera_yaw=lerp_angle(camera_yaw,current_car.rotation.y,dt*(1.5 if absf(current_car.speed)>2. else .15))
-		var dist=6.3 if current_car==null else (8.6 if current_car.length<5. else 12.)
+		var dist=4.55 if current_car==null else (7.1 if current_car.length<5. else 12.)
 		if camera_far: dist*=1.65
 		var desired=focus+Vector3(0,sin(camera_pitch)*dist,cos(camera_pitch)*dist).rotated(Vector3.UP,camera_yaw)
 		var query=PhysicsRayQueryParameters3D.create(focus,desired,1)
@@ -291,7 +300,7 @@ func _find_nearest_car(focus: Vector3) -> void:
 	if current_car!=null: return
 	var best=9.0
 	for car in vehicles:
-		if car.driver or (car.traffic and absf(car.speed)>1.0): continue
+		if car.vehicle_type=="Patrol" or car.driver or (car.traffic and absf(car.speed)>1.0): continue
 		var d=focus.distance_to(car.position)
 		if d<best: nearest_car=car; best=d
 
@@ -453,7 +462,7 @@ func _make_hud() -> void:
 	var np=_panel(root,Vector2(360,658),Vector2(562,45),Color("152326dd")); notice_label=_label(np,"Welcome to Punjab.",15,Color("f0e0b7"),true); notice_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	if OS.has_feature("web") and DisplayServer.is_touchscreen_available():
 		mp.position.y=300
-		sp.position.y=404
+		sp.position.y=422
 		ip.position.y=535
 		np.position.y=592
 		np.position.x=252
@@ -510,6 +519,7 @@ func _update_hud() -> void:
 	for v in vehicles:
 		if v.position.distance_to(focus)<400.: points.append(v.position)
 	for m in [minimap,fullmap]:
+		if patrol: m.police=Vector2(patrol.position.x,patrol.position.z)
 		m.player_pos=focus; m.player_heading=heading; m.target=target; m.target_active=job_index>=0; m.car_points=points; m.queue_redraw()
 
 func _smoke_test() -> void:
@@ -528,6 +538,12 @@ func _smoke_test() -> void:
 	await get_tree().physics_frame
 	assert(current_car.position.distance_to(before)>.02,"Vehicle movement failed")
 	_select_job(0)
+	current_car.speed=26.
+	police_tick(1.4,current_car.position)
+	assert(heat==1,"Patrol failed to respond")
+	police_tick(8.,current_car.position+Vector3(0,0,140))
+	assert(heat==0,"Pursuit did not expire")
+	current_car.speed=0.
 	current_car.position=jobs[0].pickup
 	_check_job(current_car.position)
 	assert(job_stage==1,"Pickup trigger failed")
@@ -548,5 +564,93 @@ func _smoke_test() -> void:
 		assert(car.model.get_child_count()>0,"Missing vehicle geometry")
 		vehicles.erase(car); car.queue_free()
 	_toggle_map(); assert(map_open,"Map toggle failed"); _toggle_map()
-	print("SMOKE TEST PASS: city chunks, vehicle entry/exit, 8 vehicle types, pickup/drop, map streaming and world map")
+	print("SMOKE TEST PASS: pursuit and escape, city chunks, vehicle entry/exit, 8 vehicle types, pickup/drop, map streaming and world map")
 	get_tree().quit(0)
+
+var heat=0
+var patrol
+var evidence=[]
+var speeding=0.
+var cool=0.
+var caught=0.
+var grace=0.
+var siren:AudioStreamPlayer
+var patrol_label:Label
+var response=0.
+
+func begin_patrol():
+	patrol=_spawn_car("Patrol",Vector3(6,.12,24),0.,Color("f1f3ed"))
+	patrol.collision_mask=1
+	patrol.collision_layer=8
+	patrol.speed=6.
+	siren=AudioStreamPlayer.new()
+	add_child(siren)
+	var sound=AudioStreamWAV.new()
+	sound.format=AudioStreamWAV.FORMAT_16_BITS
+	sound.mix_rate=22050
+	sound.loop_mode=AudioStreamWAV.LOOP_FORWARD
+	sound.loop_end=22050
+	var data=PackedByteArray()
+	data.resize(44100)
+	for i in 22050:
+		var t=i/22050.
+		var wave=TAU*790.*t-215.*cos(TAU*t)
+		data.encode_s16(i*2,int(18000.*sin(wave)+3100.*sin(3.*wave)))
+	sound.data=data
+	siren.stream=sound
+	siren.volume_db=-21.
+	patrol_label=_label(district_label.get_parent(),"PATROL   /   80 km/h limit",14,Color("aacddc"))
+
+func police_tick(dt,focus):
+	grace=maxf(grace-dt,0.)
+	var v=absf(current_car.speed)*3.6 if current_car else 0.
+	if evidence.is_empty() or evidence.back().distance_to(focus)>3.:
+		evidence.append(focus)
+		if evidence.size()>100: evidence.pop_front()
+	speeding=speeding+dt if v>80. else maxf(speeding-dt*2.,0.)
+	var crash=current_car!=null and current_car.impact>9.
+	if current_car and grace<=0. and (speeding>1.25 or crash):
+		if heat==0:
+			patrol.position=evidence[maxi(0,evidence.size()-15)]+Vector3.UP*.15
+			if patrol.position.distance_to(focus)<12.:
+				patrol.position=focus+current_car.transform.basis.z*19.+Vector3.UP*.18
+			patrol.speed=12.
+			response=0.
+			siren.play()
+		heat=mini(3,heat+1)
+		message("Police pursuit  /  "+("Collision" if crash else "Speeding")+"  /  Stop to pay or lose the patrol",4.)
+		speeding=0.; grace=5.; cool=0.
+	var gap=patrol.position.distance_to(focus)
+	if heat==0:
+		if gap>205.:
+			var cell=city.get_cell(focus)
+			patrol.position=Vector3(cell.x*250.-4.,.2,focus.z+75.)
+			patrol.rotation.y=0.
+		patrol.speed=7.
+		if absf(patrol.position.z)>2970.: patrol.rotation.y=PI if patrol.position.z<0. else 0.
+		patrol_label.text="PATROL   /   80 km/h limit"
+		return
+	siren.volume_db=clampf(-15.-gap*.27,-42.,-15.)
+	response+=dt
+	var dest=focus
+	for j in range(evidence.size()-1,-1,-1):
+		if evidence[j].distance_to(patrol.position)<9.:
+			dest=evidence[mini(j+2,evidence.size()-1)]
+			break
+	var delta=dest-patrol.position
+	if delta.length()>.2: patrol.rotation.y=lerp_angle(patrol.rotation.y,atan2(-delta.x,-delta.z),minf(dt*6.,1.))
+	patrol.speed=move_toward(patrol.speed,clampf((gap-4.)*2.3,0.,20.+heat*3.),dt*25.)
+	caught=caught+dt if gap<11. and v<6. else 0.
+	cool=cool+dt if gap>68. else maxf(0.,cool-dt)
+	patrol_label.text="WANTED %d/3   %d m   Rs. %d"%[heat,int(gap),heat*150]
+	patrol_label.add_theme_color_override("font_color",Color("ff916c"))
+	if caught>=2.5 or cool>7. or response>100.:
+		if caught>=2.5:
+			var fine=mini(cash,heat*150)
+			cash-=fine
+			_save_progress()
+			message("Stopped by police  /  Rs. %d paid"%fine if fine else "Stopped by police  /  Warning issued",5.)
+		else: message("Pursuit ended",4.)
+		siren.stop()
+		heat=0;cool=0.;caught=0.;grace=8.;speeding=0.
+		patrol_label.add_theme_color_override("font_color",Color("aacddc"))

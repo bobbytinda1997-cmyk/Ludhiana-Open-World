@@ -1,5 +1,10 @@
-# LUDHIANA: CITY ROADS — v0.1
+# LUDHIANA: CITY ROADS — v0.2
 An original native 3D open-world prototype in Godot Engine. Explore a fictionalized, Ludhiana-inspired Punjab city and countryside with third-person walking, driving, traffic, pedestrians, day/night, and delivery jobs.
+
+## Street patrol update
+The Clock Tower neighborhood now has market stalls, utility cables, signal props, more pedestrians and striped curbs. Player and pedestrian models feature jointed legs, shaped clothing and faces. Passenger cars have custom silhouettes and wheel details.
+
+Watch the flashing minimap dot. Driving above 80 km/h for over 1.25 seconds or a hard impact can start a pursuit. Repeated violations raise the wanted level to three. Stop near the patrol for 2.5 seconds to pay up to Rs. 150 per level, limited by your game balance. Keep over 68 m ahead for seven seconds to lose the patrol. The patrol uses a simplified trail-following simulation and can sometimes get stuck or pass through cars.
 
 ## Browser play and Vercel hosting
 
@@ -7,7 +12,7 @@ An original native 3D open-world prototype in Godot Engine. Explore a fictionali
 
 To track updates to this repository, select it in Vercel's **Import Git Repository** screen. Keep the root directory at the repository root. The included vercel.json runs python3 build_web.py and publishes dist. The build downloads the official Godot 4.8 editor and single-threaded web template and verifies their hashes. For a local web build on Linux x86-64, run `python3 build_web.py` followed by `python3 -m http.server 8080 -d dist`.
 
-Use a WebGL 2 browser. Click the game to look around with your mouse. Press E to enter the SUV and 1 to start a courier job. On a phone, rotate to landscape and use the touch buttons. The web edition reduces view distance and disables shadows for performance. Game progress stays in this browser on this device.
+Use a WebGL 2 browser. Click the game to look around with your mouse. Press E to enter the SUV and 1 to start a courier job. On a phone, rotate to landscape and use the touch buttons. The web edition reduces view distance and limits shadows to nearby streets for performance. Game progress stays in this browser on this device.
 
 ## Play on Windows (no coding necessary)
 1. Extract this ZIP to a folder (do not run it from inside the ZIP).
@@ -69,7 +74,7 @@ godot --headless --path Ludhiana_Open_World -- --smoke-test
 The test creates a temporary game reward then restores the saved balance and job count.
 
 ## Important scope and limitations
-This is **v0.1, a playable prototype**, not a finished AAA game. The street plan is a fictionalized grid inspired by district names, NOT a verified reproduction of real Ludhiana streets or exact landmark architecture. Building and vehicle meshes are procedural, stylized 3D placeholders, not high-fidelity art or real licensed vehicle brands. Building interiors, complex vehicle damage, traffic signals/realistic routing, advanced combat, multiplayer and voice acting are not implemented. Most buildings are collision-enabled facades; the fuel plaza, roads and city grounds are explorable. NPC traffic is simple lane-following rather than a full GTA-style traffic simulation. Performance depends on hardware.
+This is **v0.2, a playable prototype**, not a finished AAA game. The street plan is a fictionalized grid inspired by district names, NOT a verified reproduction of real Ludhiana streets or exact landmark architecture. Building and vehicle meshes are procedural, stylized 3D placeholders, not high-fidelity art or real licensed vehicle brands. Building interiors, complex vehicle damage, traffic signals/realistic routing, advanced combat, multiplayer and voice acting are not implemented. Most buildings are collision-enabled facades; the fuel plaza, roads and city grounds are explorable. NPC traffic is simple lane-following rather than a full GTA-style traffic simulation. Performance depends on hardware.
 
 The project uses original code, geometry, fictional shop signs and synthetic sound effects; it does not include GTA maps, logos, characters, music or assets. No soundtrack is included. Godot is a separate engine under its own license. This ZIP contains the game project/source, not a precompiled Windows executable; a Windows build requires matching Godot Windows export templates.
 

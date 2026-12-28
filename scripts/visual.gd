@@ -70,34 +70,76 @@ static func collision_box(parent: Node3D, point: Vector3, extent: Vector3) -> Co
 	parent.add_child(shape)
 	return shape
 
-static func person(parent: Node3D, shirt: Color, trousers: Color, skin: Color, turban: bool = false, detail: bool = true) -> Node3D:
-	var body = Node3D.new()
-	parent.add_child(body)
-	box(body, Vector3(0,1.24,0), Vector3(.49,.54,.27),shirt)
-	box(body, Vector3(0,.94,0), Vector3(.39,.14,.27), trousers)
-	var left = Node3D.new(); left.name = "LeftLeg"; left.position = Vector3(-.135,.91,0); body.add_child(left)
-	var right = Node3D.new(); right.name = "RightLeg"; right.position = Vector3(.135,.91,0); body.add_child(right)
-	for limb in [left,right]:
-		box(limb, Vector3(0,-.36,0), Vector3(.19,.72,.22), trousers)
-		box(limb,Vector3(0,-.77,-.055),Vector3(.22,.15,.34),Color("272c2f"))
-	var la = Node3D.new(); la.name="LeftArm"; la.position = Vector3(-.31,1.43,0); body.add_child(la)
-	var ra = Node3D.new(); ra.name="RightArm"; ra.position = Vector3(.31,1.43,0); body.add_child(ra)
-	for limb in [la,ra]:
-		box(limb, Vector3(0,-.15,0), Vector3(.17,.30,.19), shirt)
-		box(limb,Vector3(0,-.42,0),Vector3(.145,.27,.155), skin)
-	sphere(body,Vector3(0,1.73,0),Vector3(.32,.39,.30),skin)
-	if turban:
-		sphere(body,Vector3(0,1.84,.025),Vector3(.38,.25,.34),Color("a94c28"))
-	else:
-		sphere(body,Vector3(0,1.86,.025),Vector3(.325,.16,.30),Color("262626"))
-	if detail:
-		box(body,Vector3(0,1.73,-.148),Vector3(.13,.025,.016),Color("24211e"))
-		box(body,Vector3(-.085,1.06,.15),Vector3(.19,.24,.09),Color("3b4d4d"))
-	return body
+# Rounded profiles with individually sculpted cross sections (height, half-width, nose, tail).
+static func shell(parent, rows, color, gloss=.7, exponent=.54):
+	var mesh=SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pts=[]
+	for row in rows:
+		for i in 20:
+			var t=TAU*i/20.
+			var a=cos(t); var b=sin(t)
+			pts.append(Vector3(signf(a)*pow(absf(a),exponent)*row[1],row[0],lerpf(row[2],row[3],.5+.5*signf(b)*pow(absf(b),exponent))))
+	for j in rows.size()-1:
+		for i in 20:
+			var a=j*20+i; var b=j*20+(i+1)%20
+			for k in [a,b,a+20,b,b+20,a+20]: mesh.add_vertex(pts[k])
+	for i in range(1,19):
+		var e=pts.size()-20
+		for k in [0,i+1,i,e,e+i,e+i+1]: mesh.add_vertex(pts[k])
+	mesh.index()
+	mesh.generate_normals()
+	var n=MeshInstance3D.new()
+	n.mesh=mesh.commit()
+	n.material_override=mat(color,gloss)
+	parent.add_child(n)
+	return n
 
-static func animate_person(body: Node3D, phase: float, moving: bool, amp: float = .75) -> void:
-	var wave = sin(phase) * amp if moving else 0.0
-	body.get_node("LeftLeg").rotation.x = wave
-	body.get_node("RightLeg").rotation.x = -wave
-	body.get_node("LeftArm").rotation.x = -wave * .64
-	body.get_node("RightArm").rotation.x = wave * .64
+static func person(parent:Node3D, shirt:Color, trousers:Color, skin:Color, turban=false, detail=true):
+	var root=Node3D.new();parent.add_child(root)
+	var hair=Color("201a17")
+	var trim=shirt.darkened(.32)
+	shell(root,[[.87,.172,-.126,.121],[1.03,.162,-.107,.12],[1.29,.207,-.145,.117],[1.4,.223,-.124,.11],[1.475,.09,-.074,.073]],shirt,.86,.82)
+	sphere(root,Vector3(0,.9,0),Vector3(.366,.226,.267),trousers)
+	sphere(root,Vector3(0,1.5,0),Vector3(.145,.2,.143),skin)
+	sphere(root,Vector3(0,1.455,0),Vector3(.237,.073,.2),trim)
+	shell(root,[[1.526,.054,-.105,.022],[1.6,.093,-.111,.082],[1.71,.099,-.11,.1],[1.78,.067,-.073,.075]],skin,.83,.86)
+	sphere(root,Vector3(0,1.717,.035),Vector3(.211,.23,.193),hair)
+	if turban:
+		for i in 4:
+			var wrap=sphere(root,Vector3(0,1.716+i*.024,.002),Vector3(.266-i*.01,.137,.278-i*.01),Color("df6025").darkened(.065*i))
+			wrap.rotation.z=.19 if i%2==0 else -.19
+		sphere(root,Vector3(0,1.559,-.071),Vector3(.174,.133,.137),hair)
+	for s in [-1,1]:
+		var leg=Node3D.new();leg.name="LeftLeg" if s<0 else "RightLeg";root.add_child(leg);leg.position=Vector3(s*.097,.9,0)
+		shell(leg,[[-.426,.069,-.087,.065],[-.20,.087,-.107,.087],[.033,.092,-.114,.104]],trousers,.84,.85)
+		var shin=Node3D.new();shin.name="Shin";leg.add_child(shin);shin.position.y=-.4
+		shell(shin,[[-.405,.063,-.063,.069],[-.19,.074,-.06,.084],[.017,.07,-.083,.064]],trousers.darkened(.055),.85,.88)
+		sphere(shin,Vector3(0,-.416,-.055),Vector3(.15,.126,.283),hair)
+		sphere(shin,Vector3(0,-.457,-.055),Vector3(.151,.047,.284),Color("ded5bf"))
+		var arm=Node3D.new();arm.name="LeftArm" if s<0 else "RightArm";root.add_child(arm);arm.position=Vector3(.224*s,1.386,0)
+		sphere(arm,Vector3(s*.024,-.122,.005),Vector3(.144,.362,.165),shirt)
+		sphere(arm,Vector3(s*.043,-.305,0),Vector3(.127,.139,.133),trim)
+		sphere(arm,Vector3(s*.05,-.428,-.04),Vector3(.099,.289,.106),skin).rotation.x=.31
+		sphere(arm,Vector3(s*.05,-.587,-.095),Vector3(.083,.141,.111),skin)
+		sphere(root,Vector3(s*.101,1.64,.001),Vector3(.035,.065,.04),skin)
+		sphere(root,Vector3(s*.043,1.657,-.108),Vector3(.031,.013,.012),hair)
+		if detail:
+			box(root,Vector3(.09*s,.891,.128),Vector3(.12,.121,.015),trousers.lightened(.09))
+			box(root,Vector3(s*.05,1.679,-.108),Vector3(.051,.009,.012),hair)
+	sphere(root,Vector3(0,1.627,-.115),Vector3(.038,.056,.044),skin)
+	if detail:
+		var strap=box(root,Vector3(0,1.224,.124),Vector3(.052,.579,.025),Color("573926"));strap.rotation.z=-.6
+		var pack=shell(root,[[.904,.125,-.046,.05],[.94,.147,-.057,.059],[1.09,.141,-.052,.05],[1.125,.12,-.045,.044]],Color("744523"))
+		pack.position=Vector3(-.079,0,.16)
+		box(root,Vector3(-.08,1.019,.219),Vector3(.247,.012,.013),Color("d8ab68"))
+	return root
+
+static func animate_person(body:Node3D, phase:float, moving:bool, amp:float=.75):
+	var wave=sin(phase)*amp if moving else 0.
+	body.position.y=.028*absf(wave)
+	for s in [-1,1]:
+		var leg=body.get_node("LeftLeg" if s<0 else "RightLeg")
+		leg.rotation.x=s*wave*.69
+		leg.get_node("Shin").rotation.x=-maxf(0.,s*cos(phase))*amp*.87 if moving else 0.
+		body.get_node("LeftArm" if s<0 else "RightArm").rotation.x=-s*wave*.53
