@@ -37,3 +37,29 @@ func step(dt,speed,air=false):
 		pose(side+"Foot",Vector3(.54*knee-.42*hip,0.,0.))
 		pose(side+"Arm",Vector3(-s*swing*(.43+.46*run)-.08-.19*run,0.,s*(.44 if air else .021+.042*run)))
 		pose(side+"Elbow",Vector3(.18+.79*run+.11*weight,0.,0.))
+
+# Reuse the rig while changing fabric colors independently of skin.
+func outfit(index):
+	var body=find_children("*","MeshInstance3D",true,false)[0]
+	var fabric=ShaderMaterial.new()
+	fabric.shader=cloth_shader
+	fabric.set_shader_parameter("coat",[Color("c28c3a"),Color("2e7f99"),Color("8a3748"),Color("cecbc0"),Color("506237")][index%5])
+	fabric.set_shader_parameter("wrap",[Color("263047"),Color("ed9a2e"),Color("304993"),Color("9a3128")][index%4])
+	body.material_override=fabric
+	scale=Vector3(.95+.04*(index%4),.92+.03*(index%5),1.)
+
+static var cloth_shader=make_shader()
+static func make_shader():
+	var shader=Shader.new()
+	shader.code="""
+shader_type spatial;
+render_mode cull_disabled;
+uniform vec3 coat : source_color;
+uniform vec3 wrap : source_color;
+void vertex(){
+ if(VERTEX.y>1.68 && COLOR.r>COLOR.g*3. && COLOR.r>.14) COLOR.rgb=wrap*(.54+COLOR.r);
+ else if(VERTEX.y>.89 && VERTEX.y<1.57 && COLOR.b>COLOR.r*1.4) COLOR.rgb=coat*clamp(COLOR.g*12.,.28,1.);
+}
+void fragment(){ALBEDO=COLOR.rgb;ROUGHNESS=.83;}
+"""
+	return shader

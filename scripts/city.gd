@@ -20,6 +20,7 @@ var roofs = [Color("8f8879"),Color("977756"),Color("777c75"),Color("b2a48e"),Col
 var shop_colors = [Color("4d6460"),Color("a94e34"),Color("c4a34d"),Color("3a576a"),Color("823b3b"),Color("3b7358")]
 var shop_names = ["PUNJAB SWEETS","CYCLE WORKS","DHABA","GENERAL STORE","TEA HOUSE","TEXTILES","FRUIT MARKET","MOBILE REPAIR","LASSI CORNER","BAKERY","MOTOR PARTS","TAILOR"]
 var landmarks: Dictionary = {
+	"Gill Motors":Vector2(12,26),
 	"Clock Tower":Vector2(53,-53),
 	"Railway Junction":Vector2(530,-490),
 	"Model Town":Vector2(-380,775),
@@ -36,6 +37,7 @@ var landmarks: Dictionary = {
 
 func start(at: Vector3) -> void:
 	make_crown()
+	init_lighting()
 	asphalt=ShaderMaterial.new()
 	asphalt.shader=Shader.new()
 	asphalt.shader.code="""
@@ -59,7 +61,7 @@ void fragment(){
 """
 	asphalt.set_shader_parameter("road_tex",load("res://assets/surfaces/asphalt_02.jpg"))
 	var ground = StaticBody3D.new(); ground.name="Terrain"; add_child(ground)
-	V.box(ground,Vector3(0,-.32,0),Vector3(LIMIT*2.+250.,.5,LIMIT*2.+250.),Color("899461"))
+	# Each tile supplies its own ground to avoid giant triangles covering the asphalt.
 	V.collision_box(ground,Vector3(0,-.285,0),Vector3(LIMIT*2.+250.,.64,LIMIT*2.+250.))
 	request_chunks(at)
 	# All immediate tiles first; other districts stream as the player travels.
@@ -197,12 +199,12 @@ func building(pos: Vector3, w: float, d: float, h: float, market: bool, front: i
 				var off=lerpf(-w*.39,w*.39,float(wi)/maxf(1.,float(int(w/5.)-1)))
 				if f==0 and market: continue
 				b(pos+Vector3(off,y,side*(d/2.+.022)),Vector3(1.65,1.45,.045),trim)
-				b(pos+Vector3(off,y,side*(d/2.+.055)),Vector3(1.38,1.18,.065),win)
+				b(pos+Vector3(off,y,side*(d/2.+.055)),Vector3(1.38,1.18,.065),lit_pane if (wi*7+f*5+int(w))%5<2 else win)
 				if f>0 and rng.randf()<.35: b(pos+Vector3(off,y-.85,side*(d/2.+.24)),Vector3(1.88,.15,.51),dark)
 			# Side facade rows.
 			for wi in range(maxi(2,int(d/7.))):
 				var off=lerpf(-d*.37,d*.37,float(wi)/maxf(1.,float(maxi(2,int(d/7.))-1)))
-				b(pos+Vector3(side*(w/2.+.045),y,off),Vector3(.065,1.25,1.42),win)
+				b(pos+Vector3(side*(w/2.+.045),y,off),Vector3(.065,1.25,1.42),lit_pane if (wi+f*2+int(d))%5<2 else win)
 		if f>0 and f<5 and w>12.:
 			for side in [-1,1]:
 				var edge=side*w*.5
@@ -355,12 +357,22 @@ func _generate(cell: Vector2i) -> void:
 	var wx=road_width(cell.x); var wz=road_width(cell.y)
 	var far=district_name=="Punjab Farmland"
 	if district_name=="Sahnewal Airfield":
-		if cell==Vector2i(8,5): airport(Vector3.ZERO)
+		if cell==Vector2i(8,5):
+			b(Vector3(0,-.12,0),Vector3(CELL,.15,CELL),GRASS)
+			airport(Vector3.ZERO)
 		else: field(Vector3.ZERO,236,236); build_roads(cell)
 		flush(); return
 	b(Vector3(0,-.116,0),Vector3(CELL,.13,CELL),Color("9c9a82") if not far else Color("87905d"))
 	build_roads(cell)
+	if controlled(cell): junction(wx,wz)
 	if cell==Vector2i(-2,0): flyover()
+	if cell==Vector2i.ZERO:
+		for side in [-1,1]:
+			b(Vector3(12+side*2.4,.067,26),Vector3(.16,.035,7.),Color("28efca"))
+			b(Vector3(12,.067,26+side*3.5),Vector3(4.95,.035,.16),Color("28efca"))
+		b(Vector3(16.5,1.5,26),Vector3(.14,3.,.14),Color("20242a"))
+		b(Vector3(16.5,2.72,26),Vector3(2.5,.75,.18),Color("08685e"))
+		V.sign(tile,"PAINT  /  G",Vector3(16.5,2.72,26.11),0.,.33)
 	if abs(cell.x)<=1 and cell.y==0: street_life()
 	for sx in [-1,1]:
 		for sz in [-1,1]:
@@ -444,16 +456,13 @@ func street_life():
 				b(p+Vector3(-s*2.17,2.49,-3.75+i*.5),Vector3(1.64,.112,.5),c if i%2 else Color("f7e3bd"))
 				b(p+Vector3(-s*2.93,2.37,-3.75+i*.5),Vector3(.12,.24,.5),c if i%2 else Color("fff0d0"))
 				b(p+Vector3(-s*1.95,1.37,-3.+i*.4),Vector3(.18,.18,.18),Color("e4a935") if i%3 else Color("c74322"),0.,"cylinder")
-		for z in [-19,19]:
-			var p=Vector3(s*16.6,0,z)
-			b(p+Vector3(0,2.46,0),Vector3(.15,4.92,.15),Color("28292a"))
-			b(p+Vector3(0,4.35,0),Vector3(.62,1.77,.51),Color("20242a"))
-			for j in 3:
-				for face in [-1,1]: b(p+Vector3(0,4.94-.56*j,.29*face),Vector3(.39,.39,.18),[Color("c73117"),Color("cc8d26"),Color("41b661")][j],0.,"sphere")
 
 var finishes={}
 func finish(col:Color):
 	if col==ROAD:return asphalt
+	if col==lit_pane:return window_material
+	if col==Color("eee6c9"):return bulb_material
+	if col in lens_colors:return lenses[lens_colors.find(col)]
 	if finishes.has(col):return finishes[col]
 	var tex=""
 	var scale_uv=.23
@@ -516,3 +525,75 @@ func make_crown():
 	leaves.vertex_color_use_as_albedo=true
 	leaves.cull_mode=BaseMaterial3D.CULL_DISABLED
 	leaves.roughness=1.
+
+# Two coordinated approaches, with an all-red interval for cross traffic.
+const lit_pane=Color("465969")
+var window_material=StandardMaterial3D.new()
+var bulb_material=StandardMaterial3D.new()
+var lens_colors=[Color("ed1819"),Color("ffaf13"),Color("1ded76"),Color("ec1819"),Color("feaf13"),Color("1ced76")]
+var lenses=[]
+var lamp_pool=[]
+var cycle=0.
+var night=false
+var last_lamps=Vector3(0,500,0)
+func controlled(cell):
+	return cell!=Vector2i(-2,0) and district(cell) not in ["Sahnewal Airfield","Punjab Farmland"]
+
+func init_lighting():
+	window_material.albedo_color=Color("253848")
+	window_material.roughness=.23
+	window_material.metallic=.29
+	window_material.emission=Color("ffd291")
+	bulb_material.albedo_color=Color("eee6c9")
+	bulb_material.emission=Color("ffe7ad")
+	for tint in lens_colors:
+		var lens=StandardMaterial3D.new()
+		lens.emission=tint
+		lens.albedo_color=tint.darkened(.79)
+		lens.emission_energy_multiplier=2.4
+		lenses.append(lens)
+	for i in 5:
+		var pool=OmniLight3D.new()
+		add_child(pool)
+		pool.light_color=Color("ffcc88")
+		pool.omni_range=16.
+		pool.light_energy=3.8
+		pool.visible=false
+		lamp_pool.append(pool)
+
+func junction(wx,wz):
+	for axis in 2:
+		for side in [-1,1]:
+			var p=Vector3(-side*(wx*.5+1.1),0,-side*(wz*.5+4.8)) if axis==0 else Vector3(-side*(wx*.5+4.8),0,side*(wz*.5+1.1))
+			var outward=Vector3(0,0,-side) if axis==0 else Vector3(-side,0,0)
+			b(p+Vector3.UP*2.4,Vector3(.16,4.8,.16),Color("28292a"))
+			b(p+Vector3.UP*4.35,Vector3(.66,1.85,.66),Color("20242a"))
+			for j in 3:
+				b(p+Vector3.UP*(4.94-.56*j)+outward*.34,Vector3.ONE*.42,lens_colors[axis*3+j],0.,"sphere")
+
+func phase(axis):
+	var clock=fposmod(cycle+axis*14.,28.)
+	return 2 if clock<10. else (1 if clock<12. else 0)
+
+func street_tick(dt,focus,hour):
+	cycle=fposmod(cycle+dt,28.)
+	for i in 6:
+		var on=i%3==phase(int(i/3.))
+		if lenses[i].emission_enabled!=on:lenses[i].emission_enabled=on
+	var dark=hour>=18. or hour<6.5
+	if dark==night and (not dark or last_lamps.distance_to(focus)<8.):return
+	last_lamps=focus
+	night=dark
+	window_material.emission_enabled=night
+	bulb_material.emission_enabled=night
+	for lamp_node in lamp_pool:lamp_node.visible=night
+	if not night:return
+	var c=get_cell(focus)
+	var sites=[]
+	for offset in [-1,0,1]:
+		for s in [-1,1]:
+			for v in [-102.,-56.,56.,102.]:
+				sites.append(Vector3(c.x*250+s*(road_width(c.x)*.5+2.1),6.,(c.y+offset)*250+v))
+				sites.append(Vector3((c.x+offset)*250+v,6.,c.y*250+s*(road_width(c.y)*.5+2.1)))
+	sites.sort_custom(func(a,b):return a.distance_squared_to(focus)<b.distance_squared_to(focus))
+	for i in lamp_pool.size():lamp_pool[i].position=sites[i]

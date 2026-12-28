@@ -1,10 +1,10 @@
-# LUDHIANA: CITY ROADS — v0.4
+# LUDHIANA: CITY ROADS — v0.5
 An original native 3D open-world prototype in Godot Engine. Explore a fictionalized, Ludhiana-inspired Punjab city and countryside with third-person walking, driving, traffic, pedestrians, day/night, and delivery jobs.
 
 ## Street patrol update
-The Clock Tower neighborhood now has market stalls, utility cables, signal props, more pedestrians and striped curbs. Player and pedestrian models feature jointed legs, shaped clothing and faces. Passenger cars have custom silhouettes and wheel details.
+The Clock Tower neighborhood now has market stalls, utility cables, working signals, more pedestrians and striped curbs. Player and pedestrian models feature jointed legs, shaped clothing and faces. Passenger cars have custom silhouettes and wheel details.
 
-Watch the flashing minimap dot. Driving above 80 km/h for over 1.25 seconds or a hard impact can start a pursuit. Repeated violations raise the wanted level to three. Stop near the patrol for 2.5 seconds to pay up to Rs. 150 per level, limited by your game balance. Keep over 68 m ahead for seven seconds to lose the patrol. The patrol uses a simplified trail-following simulation and can sometimes get stuck or pass through cars.
+Watch the flashing minimap dot. Driving above 80 km/h for over 1.25 seconds or a hard impact can start a pursuit. Repeated violations raise the wanted level to three. Stop near the patrol for 2.5 seconds to pay up to Rs. 150 per level, limited by your game balance. Keep over 68 m ahead for seven seconds to lose the patrol. The patrol uses a simplified trail-following simulation and can sometimes get stuck in traffic.
 
 ## Browser play and Vercel hosting
 
@@ -74,7 +74,7 @@ godot --headless --path Ludhiana_Open_World -- --smoke-test
 The test creates a temporary game reward then restores the saved balance and job count.
 
 ## Important scope and limitations
-This is **v0.4, a playable indie build**, not a finished AAA game. The street plan is a fictionalized grid inspired by district names, NOT a verified reproduction of real Ludhiana streets or exact landmark architecture. Building and vehicle meshes are procedural, stylized 3D placeholders, not high-fidelity art or real licensed vehicle brands. Building interiors, complex vehicle damage, traffic signals/realistic routing, advanced combat, multiplayer and voice acting are not implemented. Most buildings are collision-enabled facades; the fuel plaza, roads and city grounds are explorable. NPC traffic is simple lane-following rather than a full GTA-style traffic simulation. Performance depends on hardware.
+This is **v0.5, a playable indie build**, not a finished AAA game. The street plan is a fictionalized grid inspired by district names, NOT a verified reproduction of real Ludhiana streets or exact landmark architecture. Building and vehicle meshes are procedural, stylized 3D placeholders, not high-fidelity art or real licensed vehicle brands. Building interiors, complex vehicle damage, traffic signals/realistic routing, advanced combat, multiplayer and voice acting are not implemented. Most buildings are collision-enabled facades; the fuel plaza, roads and city grounds are explorable. NPC traffic is simple lane-following rather than a full GTA-style traffic simulation. Performance depends on hardware.
 
 The project uses original code, geometry, fictional shop signs and synthetic sound effects; it does not include GTA maps, logos, characters, music or assets. No soundtrack is included. Godot is a separate engine under its own license. This ZIP contains the game project/source, not a precompiled Windows executable; a Windows build requires matching Godot Windows export templates.
 
@@ -101,3 +101,11 @@ The street layout, traffic and lighting are original game elements. This is an a
 Press E to enter the red coupe, then 4 (Race on touch). Drive through the start gantry near the first intersection. Turn west, cross the flyover on the raised deck, turn south, head east and return north through the finish. The clock starts at the first gate. Clear the eight remaining gates in order. Finish within 80 seconds for Rs. 3,500 or within 110 seconds for Rs. 2,200. Other finishes earn Rs. 1,200. Best time and cash save locally. Press 4 again or X to cancel. Recovery, changing jobs and exiting the car cancel a run. Police can still pursue you during the race.
 
 The coupe mesh adapts [Ferrari 458 Italia by vicent091036](https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6) via [three.js](https://github.com/mrdoob/three.js/blob/dev/examples/models/gltf/ferrari.glb), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes include mesh simplification, removing parts, revised materials, plates and wheel animation. The playable character uses a head adapted from the [MakeHuman CC0 base mesh](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj) with original clothing, skeleton and procedural animation.
+
+## v0.5 • Street life
+
+- Cars approach signalized junctions in left-hand traffic, brake and queue, and yield to pedestrians in the player lane. Signals have green, amber and all-red clearance phases. Civilian vehicles continue straight. The flyover, airfield and rural roads are unsignalized.
+- Walkers share the player's rig with variations in size and clothing. Honk with H or the Horn button to make nearby walkers hurry. During pursuit, police lights flash and the patrol can collide with traffic.
+- T advances four hours. At night, warm window lights and street lighting switch on. L toggles your vehicle's night beam.
+- Park your 458 in the turquoise bay at Gill Motors near spawn. With no race or pursuit active, press G to spend Rs. 500 of in-game cash once and unlock six finishes. Press G again to cycle. Ownership, colour and balance save in this browser.
+- On mobile open More for Paint, Time, Camera, Lights, jobs, Sprint and Reset. Close hides those buttons.

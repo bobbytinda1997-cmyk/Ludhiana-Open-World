@@ -143,7 +143,7 @@ func _spawn_car(kind: String, pos: Vector3, angle: float, color: Color, is_npc: 
 	return car
 
 func _create_vehicles() -> void:
-	_spawn_car("458 Italia",Vector3(14.12,.05,40.15),-.17,Color("cb2412"))
+	_spawn_car("458 Italia",Vector3(14.12,.05,40.15),-.17,Color(COLORS[paint_index]))
 	_spawn_car("SUV",Vector3(14.0,.05,13.8),0.,Color("ded8ce"))
 	_spawn_car("Auto Rickshaw",Vector3(10.7,.05,70.),0.,Color("d4ac39"))
 	_spawn_car("Scooter",Vector3(-10.6,.05,-41.),PI,Color("a94a39"))
@@ -157,16 +157,17 @@ func _create_vehicles() -> void:
 	_spawn_car("Scooter",Vector3(14.4,.07,30.),.39,Color("cf4722"))
 	for z in [23.,31.,52.,61.]:
 		var root=Node3D.new(); add_child(root); root.position=Vector3(17.1,.15,z)
-		var body=V.person(root,vehicle_colors[int(z)%8],Color("2f3542"),Color("af7754"),z>40,false)
+		var body=walker(root,int(z))
 		pedestrians.append({"node":root,"body":body,"direction":Vector3.FORWARD,"origin":root.position,"phase":z,"speed":1.24})
 
 func _spawn_traffic(pos: Vector3) -> void:
 	var axis=traffic_rng.randi_range(0,1); var direction=1 if traffic_rng.randf()<.5 else -1
 	var cell=city.get_cell(pos)
-	var road_i=(cell.x if axis==0 else cell.y)+traffic_rng.randi_range(-1,1)
+	var road_i=(cell.x if axis==0 else cell.y)+(traffic_rng.randi_range(-1,1) if traffic_rng.randf()<.35 else 0)
 	var road=road_i*City.CELL
 	var lateral=city.road_width(road_i)*.25
 	var along=(pos.z if axis==0 else pos.x)+traffic_rng.randf_range(100.,280.)*(1 if traffic_rng.randf()<.5 else -1)
+	if axis==1 and road_i==0: lateral=2.85
 	var p=Vector3(road+direction*lateral,.07,along) if axis==0 else Vector3(along,.07,road-direction*lateral)
 	if absf(p.x)>City.LIMIT-100 or absf(p.z)>City.LIMIT-100: return
 	if p.distance_to(pos)<60.: return
@@ -187,8 +188,7 @@ func _spawn_pedestrian(pos: Vector3) -> void:
 	var p=Vector3(i*City.CELL+off*side,.16,along) if axis==0 else Vector3(along,.16,i*City.CELL+off*side)
 	if p.distance_to(pos)>480. or p.distance_to(pos)<10.: return
 	var root=Node3D.new(); root.position=p; add_child(root)
-	var cols=[Color("a36b49"),Color("795a91"),Color("d6c093"),Color("437b72"),Color("626f85"),Color("b64e4f")]
-	var body=V.person(root,cols[traffic_rng.randi_range(0,cols.size()-1)],Color("4b5050"),Color("ab7859"),traffic_rng.randf()<.3,false)
+	var body=walker(root,traffic_rng.randi_range(0,19))
 	var direction=Vector3(0,0,side) if axis==0 else Vector3(side,0,0)
 	pedestrians.append({"node":root,"body":body,"direction":direction,"origin":p,"phase":traffic_rng.randf_range(0.,6.),"speed":traffic_rng.randf_range(1.1,1.8)})
 
@@ -200,27 +200,17 @@ func _update_npcs(dt: float, focus: Vector3) -> void:
 			continue
 		if v.traffic and v.position.distance_to(focus)>420.:
 			vehicles.erase(v); v.queue_free(); continue
-		if v.traffic and v.position.distance_to(focus)<120.:
-			# Traffic follows the left lane and slows when another car blocks it.
-			var close=false
-			var f=-v.transform.basis.z
-			for other in vehicles:
-				if v==other: continue
-				var gap=other.position-v.position
-				if gap.length()<8. and gap.normalized().dot(f)>.88: close=true; break
-			if close:
-				v.speed=move_toward(v.speed,0.,dt*22.)
-				continue
+		if v.traffic:
+			v.speed_goal=traffic_goal(v)
+			v.brake_on=v.speed_goal<v.speed-.5
+			if absf(v.position.x)>2950. or absf(v.position.z)>2950.:
+				vehicles.erase(v); v.queue_free(); continue
 		v.tick(dt)
 	for ped in pedestrians.duplicate():
 		var p=ped.node
 		if p.position.distance_to(focus)>340.:
 			pedestrians.erase(ped); p.queue_free(); continue
-		p.position+=ped.direction*ped.speed*dt
-		if p.position.distance_to(ped.origin)>33.: ped.direction=-ped.direction
-		p.rotation.y=atan2(-ped.direction.x,-ped.direction.z)
-		ped.phase+=dt*7.
-		V.animate_person(ped.body,ped.phase,true,.63)
+		walker_tick(ped,dt,focus)
 	spawn_timer-=dt
 	if spawn_timer<=0.:
 		spawn_timer=1.25
@@ -245,6 +235,8 @@ func _physics_process(dt: float) -> void:
 	if not ready_game or paused or map_open: return
 	var focus=player.position if current_car==null else current_car.position
 	city.stream_update(focus)
+	city.street_tick(dt,focus,hour)
+	honk_time=maxf(0.,honk_time-dt)
 	if current_car==null:
 		var move=Vector2.ZERO
 		move.x=(1. if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT) else 0.)-(1. if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT) else 0.)
@@ -373,9 +365,11 @@ func _input(event: InputEvent) -> void:
 			control_panel.visible=show_controls
 		KEY_E:
 			if not paused and not map_open: _interact()
+		KEY_G:
+			if not paused and not map_open: garage()
 		KEY_C: camera_far=not camera_far
 		KEY_H:
-			if current_car!=null: horn.play()
+			if current_car!=null: horn.play(); honk_time=1.45
 		KEY_L: headlights_on=not headlights_on
 		KEY_T:
 			hour=fposmod(hour+4.,24.); _update_environment(); _update_hud()
@@ -453,10 +447,12 @@ func _make_horn() -> void:
 	wav.data=samples; horn.stream=wav; horn.volume_db=-8.
 
 func _save_progress() -> void:
-	var cfg=ConfigFile.new(); cfg.set_value("player","cash",cash); cfg.set_value("player","completed",completed); cfg.set_value("player","circuit",record); cfg.save("user://progress.cfg")
+	var cfg=ConfigFile.new(); cfg.set_value("player","cash",cash); cfg.set_value("player","completed",completed); cfg.set_value("player","circuit",record); cfg.set_value("player","paint",paint_index); cfg.set_value("player","garage",garage_unlocked); cfg.save("user://progress.cfg")
 func _load_progress() -> void:
 	var cfg=ConfigFile.new()
 	if cfg.load("user://progress.cfg")==OK:
+		garage_unlocked=cfg.get_value("player","garage",false)
+		paint_index=clampi(int(cfg.get_value("player","paint",0)),0,COLORS.size()-1)
 		record=float(cfg.get_value("player","circuit",0.)); cash=int(cfg.get_value("player","cash",0)); completed=int(cfg.get_value("player","completed",0))
 
 func _style(bg: Color=Color("192725e8"),border: Color=Color("ffffff18")) -> StyleBoxFlat:
@@ -510,6 +506,7 @@ func _make_hud() -> void:
 	_label(cb,"Space               Vehicle brake",14)
 	_label(cb,"E                      Enter / exit",14)
 	_label(cb,"M / C                Map / camera",14)
+	_label(cb,"G                     Gill Motors paint",14)
 	_label(cb,"4 / X                 Circuit / cancel",14)
 	_label(cb,"1 / 2 / 3            Driving jobs",14)
 	_label(cb,"H/T/L/R   Horn / time / lights / recover",14)
@@ -556,6 +553,9 @@ func _update_hud() -> void:
 	else:
 		type_label.text="ON FOOT"; speed_label.text="%d km/h"%int(Vector2(player.velocity.x,player.velocity.z).length()*3.6)
 		interaction_label.text=("Get in   /   " if DisplayServer.is_touchscreen_available() else "E  Enter ")+nearest_car.vehicle_type if nearest_car!=null else "Walk to a parked vehicle  ·  E to enter"
+	if at_garage() and gate_index<0:
+		interaction_label.get_parent().get_parent().visible=true
+		interaction_label.text=("Paint" if DisplayServer.is_touchscreen_available() else "G   Gill Motors")+("   /   Next colour" if garage_unlocked else "   /   Unlock paint for Rs. 500")
 	notice_label.get_parent().visible=notice_time>0. or show_controls
 	notice_label.text=notice if notice_time>0. else "%.1f km travelled  ·  %d districts discovered"%[travel_distance/1000.,discovered.size()]
 	var points: Array[Vector3]=[]
@@ -568,6 +568,17 @@ func _update_hud() -> void:
 func _smoke_test() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
+	city.cycle=0.
+	assert(city.phase(0)==2 and city.phase(1)==0)
+	city.cycle=11.
+	assert(city.phase(0)==1)
+	city.street_tick(2.,player.position,22.)
+	assert(city.phase(0)==0 and city.phase(1)==0 and city.lamp_pool[0].visible)
+	city.street_tick(1.,player.position,10.)
+	assert(city.phase(1)==2 and not city.lamp_pool[0].visible)
+	assert(stop_signal(patrol,0,-1))
+	city.cycle=0.
+	assert(not stop_signal(patrol,0,-1))
 	assert(city.loaded.size()>=9,"City failed to generate")
 	assert(vehicles.size()>=6,"Starter vehicles missing")
 	_find_nearest_car(player.position)
@@ -603,6 +614,19 @@ func _smoke_test() -> void:
 	assert(gate_index==0)
 	for point in COURSE: race_tick(9.,point)
 	assert(gate_index==-1 and record>0 and cash==previous_cash+4350)
+	var old_color=paint_index
+	var owned=garage_unlocked
+	garage_unlocked=false
+	current_car.position=garage_pos
+	cash=499
+	garage()
+	assert(cash==499 and not garage_unlocked)
+	cash=500
+	garage()
+	garage()
+	assert(cash==0 and garage_unlocked and current_car.paint_panel!=null and paint_index==(old_color+2)%6)
+	paint_index=old_color
+	garage_unlocked=owned
 	record=old_record
 	cash=previous_cash; completed=previous_completed; _save_progress()
 	current_car.speed=0.; _interact()
@@ -616,7 +640,7 @@ func _smoke_test() -> void:
 		assert(car.model.get_child_count()>0,"Missing vehicle geometry")
 		vehicles.erase(car); car.queue_free()
 	_toggle_map(); assert(map_open,"Map toggle failed"); _toggle_map()
-	print("SMOKE TEST PASS: circuit gates and reward, player skeleton, coupe, pursuit and escape, city chunks, vehicle entry/exit, 8 vehicle types, pickup/drop, map streaming and world map")
+	print("SMOKE TEST PASS: garage, signals, night lamps, circuit gates and reward, player skeleton, coupe, pursuit and escape, city chunks, vehicle entry/exit, 8 vehicle types, pickup/drop, map streaming and world map")
 	get_tree().quit(0)
 
 var heat=0
@@ -629,12 +653,19 @@ var grace=0.
 var siren:AudioStreamPlayer
 var patrol_label:Label
 var response=0.
+var emergency_light:OmniLight3D
 
 func begin_patrol():
 	patrol=_spawn_car("Patrol",Vector3(6,.12,24),0.,Color("f1f3ed"))
-	patrol.collision_mask=1
-	patrol.collision_layer=8
+	patrol.collision_mask=1|4
+	patrol.collision_layer=4
 	patrol.speed=6.
+	emergency_light=OmniLight3D.new()
+	patrol.add_child(emergency_light)
+	emergency_light.position.y=2.2
+	emergency_light.omni_range=11.
+	emergency_light.light_energy=4.8
+	emergency_light.visible=false
 	siren=AudioStreamPlayer.new()
 	add_child(siren)
 	var sound=AudioStreamWAV.new()
@@ -673,12 +704,15 @@ func police_tick(dt,focus):
 		message("Police pursuit  /  "+("Collision" if crash else "Speeding")+"  /  Stop to pay or lose the patrol",4.)
 		speeding=0.; grace=5.; cool=0.
 	var gap=patrol.position.distance_to(focus)
+	patrol.emergency=heat>0
+	emergency_light.visible=patrol.emergency
+	if patrol.emergency:emergency_light.light_color=Color("ff1914") if int(Time.get_ticks_msec()/185.)%2==0 else Color("1761ff")
 	if heat==0:
 		if gap>205.:
 			var cell=city.get_cell(focus)
 			patrol.position=Vector3(cell.x*250.-4.,.2,focus.z+75.)
 			patrol.rotation.y=0.
-		patrol.speed=7.
+		patrol.speed=7. if not stop_signal(patrol,0,-1 if cos(patrol.rotation.y)>0 else 1) else 0.
 		if absf(patrol.position.z)>2970.: patrol.rotation.y=PI if patrol.position.z<0. else 0.
 		patrol_label.text="PATROL   /   80 km/h limit"
 		return
@@ -793,3 +827,87 @@ func race_tick(dt,focus):
 	message("%s   %.2f s    /    +Rs. %d"%["PERSONAL BEST" if best else "FINISH",race_time,prize],8.)
 	race_end()
 	_save_progress()
+
+var honk_time=0.
+func walker(root,index):
+	var actor=preload("res://scripts/actor.gd").new()
+	root.add_child(actor)
+	actor.outfit(index)
+	return actor
+
+func walker_tick(ped,dt,focus):
+	var node=ped.node
+	var near=node.position.distance_to(focus)
+	var hurry=ped.get("hurry",0.)-dt
+	if current_car and ((honk_time>0 and near<17.) or (near<10. and absf(current_car.speed)>4.)):
+		hurry=1.6
+		if (node.position-focus).dot(ped.direction)<0:ped.direction=-ped.direction
+	ped.hurry=hurry
+	var speed=ped.speed if hurry<=0. else 4.5
+	var proposed=node.position+ped.direction*speed*dt
+	var cell=city.get_cell(proposed)
+	var along_z=absf(ped.direction.z)>.5
+	var distance=absf(proposed.z-cell.y*250.) if along_z else absf(proposed.x-cell.x*250.)
+	var edge=city.road_width(cell.y if along_z else cell.x)*.5+4.2
+	if (distance<edge and distance<(absf(node.position.z-cell.y*250.) if along_z else absf(node.position.x-cell.x*250.))) or (proposed.distance_to(ped.origin)>50. and (proposed-ped.origin).dot(ped.direction)>0):
+		ped.direction=-ped.direction
+	else:node.position=proposed
+	node.rotation.y=lerp_angle(node.rotation.y,atan2(-ped.direction.x,-ped.direction.z),minf(1.,dt*9.))
+	node.visible=near<145.
+	if node.visible:ped.body.step(dt,speed)
+
+func line_distance(v,axis,direction):
+	var cell=city.get_cell(v.position)
+	if not city.controlled(cell):return INF
+	var i=cell.y if axis==0 else cell.x
+	var along=v.position.z if axis==0 else v.position.x
+	return (i*250.-along)*direction-city.road_width(i)*.5-5.-v.length*.5
+
+func stop_signal(v,axis,direction):
+	var distance=line_distance(v,axis,direction)
+	return distance>=-.7 and distance<maxf(5.,v.speed*v.speed/18.+2.) and (city.phase(axis)==0 or (city.phase(axis)==1 and distance>v.speed*v.speed/22.))
+
+func traffic_goal(v):
+	var goal=v.npc_speed
+	var distance=line_distance(v,v.path_axis,v.npc_dir)
+	if distance>=-.7 and city.phase(v.path_axis)!=2:
+		if city.phase(v.path_axis)==0 or distance>v.speed*v.speed/22.:
+			goal=minf(goal,sqrt(14.*maxf(0.,distance-.55)))
+	var forward=-v.transform.basis.z
+	for other in vehicles:
+		if other==v:continue
+		var gap=other.position-v.position
+		var along=gap.dot(forward)
+		if along<=0 or along>36. or absf(gap.dot(v.transform.basis.x))>(v.width+other.width)*.5+.24:continue
+		var free=along-(v.length+other.length)*.5-2.1
+		goal=minf(goal,sqrt(13.*maxf(0.,free)))
+	if current_car==null:
+		var gap=player.position-v.position
+		if gap.dot(forward)>0 and absf(gap.dot(v.transform.basis.x))<v.width*.5+1.:
+			goal=minf(goal,sqrt(14.*maxf(0.,gap.dot(forward)-v.length*.5-2.)))
+	return goal
+
+const COLORS=["cb2412","155bc4","f6b613","eeefe8","12171c","19795b"]
+const PAINT_NAMES=["Rosso","Cobalt","Saffron","Pearl","Graphite","Emerald"]
+var paint_index=0
+var garage_unlocked=false
+var garage_pos=Vector3(12.,0.,26.)
+func at_garage():
+	return current_car!=null and current_car.vehicle_type=="458 Italia" and current_car.position.distance_to(garage_pos)<5.5
+func garage():
+	if not at_garage():
+		message("Gill Motors   /   Park the 458 in the turquoise bay near spawn",4.)
+		return
+	if absf(current_car.speed)>.6 or heat>0 or gate_index>=0:
+		message("Stop and finish any race or pursuit first")
+		return
+	if not garage_unlocked:
+		if cash<500:
+			message("Paint shop   /   Earn Rs. 500 to unlock all finishes")
+			return
+		cash-=500
+		garage_unlocked=true
+	paint_index=(paint_index+1)%COLORS.size()
+	current_car.respray(Color(COLORS[paint_index]))
+	_save_progress()
+	message("Gill Motors   /   "+PAINT_NAMES[paint_index]+"   /   Saved")

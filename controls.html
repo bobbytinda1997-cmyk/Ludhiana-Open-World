@@ -12,7 +12,11 @@
 #pad section:first-child{left:2%;bottom:4%}
 #pad section:nth-child(2){right:2%;bottom:4%}
 #pad section:nth-child(3){top:17%;right:2%;flex-direction:column}
-#pad section:nth-child(3) button{height:7.5vh;min-width:10vw}
+#pad section:nth-child(3) button{height:7vh;min-width:10vw}
+#pad section:nth-child(3){gap:1vh}
+#pad #extras{display:none;right:14%;top:17%;grid-template-columns:repeat(2,1fr);background:#101925ab;padding:1vh;border-radius:14px}
+#pad #extras.open{display:grid}
+#pad #extras button{height:8vh;min-width:12vw}
 @media(orientation:portrait){#rotate{display:grid;position:fixed;inset:0;place-items:center;background:#112b26;color:#ffebbf;font:600 5vw system-ui}}
 }
 #credits{position:fixed;left:1.6%;top:17%;font:12px system-ui;color:white;text-shadow:0 1px 3px black;max-width:340px}
@@ -24,14 +28,17 @@
 <p><a target="_blank" rel="noopener" href="https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6">Ferrari 458 Italia</a> by vicent091036 · <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Reduced mesh, new materials, plates and wheel setup. Head adapted from MakeHuman (CC0).</p></details>
 <div id="pad"><section><button data-code="KeyA" aria-label="Left">◀</button><button data-code="KeyD" aria-label="Right">▶</button></section>
 <section><button data-code="Space">Brake</button><button data-code="KeyS">Rev</button><button data-code="KeyW">Go</button></section>
-<section><button data-code="KeyE">In / Out</button><button data-code="KeyM">Map</button><button data-code="Digit4">Race</button><button data-code="Digit1">Courier</button><button data-code="KeyR">Reset</button></section></div>
+<section><button data-code="KeyE">In / Out</button><button data-code="KeyM">Map</button><button data-code="Digit4">Race</button><button data-code="KeyH">Horn</button><button id="more" aria-expanded="false">More</button></section>
+<section id="extras"><button data-code="KeyC">Camera</button><button data-code="KeyL">Lights</button><button data-code="Digit1">Courier</button><button data-code="Digit2">Factory</button><button data-code="Digit3">Airport</button><button data-code="KeyX">Cancel job</button><button data-code="ShiftLeft">Sprint</button><button data-code="KeyG">Paint</button><button data-code="KeyT">Time</button><button data-code="KeyR">Reset</button></section></div>
 <div id="rotate">Rotate your phone to play</div>
 <script>
 (()=>{
  const canvas=document.querySelector('#canvas'),held=new Map();
- function key(code,pressed){canvas.dispatchEvent(new KeyboardEvent(pressed?'keydown':'keyup',{code,key:code==='Space'?' ':code.slice(-1).toLowerCase(),bubbles:true,cancelable:true}))}
+ function key(code,pressed){canvas.dispatchEvent(new KeyboardEvent(pressed?'keydown':'keyup',{code,key:code==='ShiftLeft'?'Shift':code==='Space'?' ':code.slice(-1).toLowerCase(),bubbles:true,cancelable:true}))}
  function release(id){if(held.has(id)){key(held.get(id),false);held.delete(id)}}
- for(const b of document.querySelectorAll('#pad button')){
+ const more=document.querySelector('#more'), extras=document.querySelector('#extras');
+ more.onclick=()=>{const active=extras.classList.toggle('open');more.textContent=active?'Close':'More';more.setAttribute('aria-expanded',String(active))};
+ for(const b of document.querySelectorAll('#pad [data-code]')){
  b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);canvas.focus();held.set(e.pointerId,b.dataset.code);key(b.dataset.code,true)};
  b.onlostpointercapture=b.onpointercancel=b.onpointerup=e=>release(e.pointerId);
  }

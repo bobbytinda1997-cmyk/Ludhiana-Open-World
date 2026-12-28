@@ -5,6 +5,9 @@ var paint: Color = Color("c8b9a1")
 var speed: float = 0.0
 var driver: bool = false
 var traffic: bool = false
+var speed_goal=12.
+var emergency=false
+var rear_lights=[]
 var npc_speed: float = 11.0
 var heading: float = 0.0
 var max_speed: float = 31.0
@@ -138,7 +141,7 @@ func _build_model() -> void:
 			V.box(model,Vector3(x,belt-.135,z),Vector3(.041,.043,.204),chrome)
 		V.sphere(model,Vector3(x*1.045,belt+.066,-l*.42),Vector3(.294,.151,.201),paint)
 		V.box(model,Vector3(x*.63,belt-.19,-l*.996),Vector3(w*.42,.117,.065),Color("f6f3d9"))
-		V.box(model,Vector3(x*.642,belt-.134,l*.993),Vector3(w*.52,.156,.07),Color("c31713"))
+		rear_lights.append(V.box(model,Vector3(x*.642,belt-.134,l*.993),Vector3(w*.52,.156,.07),Color("c31713")))
 		V.box(model,Vector3(x*.642,belt-.12,l*1.01),Vector3(w*.41,.03,.022),Color("ff8754"))
 		V.box(model,Vector3(x*.67,.413,l*1.002),Vector3(.215,.049,.039),Color("ad261d"))
 		if suv: V.box(model,Vector3(.66*x,h+.03,.56),Vector3(.05,.06,1.96),black)
@@ -162,7 +165,7 @@ func tick(dt: float) -> void:
 	if vehicle_type=="Patrol":
 		for i in beacons.size():
 			var color=Color("ff1515") if i==0 else Color("145bff")
-			beacons[i].material_override=V.mat(color,.33,3. if int(Time.get_ticks_msec()/185.)%2==i else .04)
+			beacons[i].material_override=V.mat(color,.33,3. if emergency and int(Time.get_ticks_msec()/185.)%2==i else .04)
 	if driver:
 		var gas=(1.0 if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP) else 0.0) - (1.0 if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN) else 0.0)
 		var turn=(1.0 if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT) else 0.0) - (1.0 if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT) else 0.0)
@@ -176,9 +179,11 @@ func tick(dt: float) -> void:
 		if absf(speed)>.4:
 			rotation.y += turn*dt*steer*signf(speed)*clampf(absf(speed)/4.,.28,1.)*clampf(1.1-absf(speed)*.016,.43,1.)
 	elif traffic:
-		speed=move_toward(speed,npc_speed,dt*6.)
+		speed=move_toward(speed,speed_goal,dt*(10. if brake_on else 4.))
 	else:
 		speed=move_toward(speed,0.,dt*8.)
+	for lamp_node in rear_lights:
+		lamp_node.material_override=V.mat(Color("db1511"),.28,2.5 if brake_on or (driver and throttle<0.) else .09)
 	var forward=-global_transform.basis.z.normalized()
 	velocity=forward*speed
 	velocity.y=-2.3
@@ -220,6 +225,7 @@ func sports():
 		var tag=String(part.name).to_lower()
 		var material=V.mat(Color("161820"),.51)
 		if tag=="body":
+			paint_panel=part
 			material=V.mat(paint,.19)
 			material.metallic=.32
 			material.clearcoat_enabled=true
@@ -240,3 +246,14 @@ func sports():
 		part.material_override=material
 	V.box(model,Vector3(0,.517,2.267),Vector3(.49,.125,.032),Color("eceae2"))
 	V.sign(model,"PB 10 AJ 4580",Vector3(0,.517,2.287),0.,.051,Color("15161b"))
+
+var paint_panel:MeshInstance3D
+func respray(color):
+	if paint_panel==null:return
+	paint=color
+	var finish=V.mat(color,.19).duplicate()
+	finish.metallic=.4
+	finish.clearcoat_enabled=true
+	finish.clearcoat=.87
+	finish.clearcoat_roughness=.105
+	paint_panel.material_override=finish
