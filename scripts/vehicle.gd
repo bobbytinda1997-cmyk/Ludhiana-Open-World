@@ -27,7 +27,9 @@ var brake_on: bool = false
 
 func create(kind: String, col: Color, is_traffic: bool = false) -> void:
 	vehicle_type = kind; paint = col; traffic = is_traffic
-	if kind == "Scooter":
+	if kind=="458 Italia":
+		width=2.04; length=4.53; max_speed=54.; acceleration=17.6; steer=1.61; wheel_radius=.36
+	elif kind == "Scooter":
 		width=.8; length=2.1; max_speed=23.; acceleration=10.; steer=2.1; wheel_radius=.28
 	elif kind == "Auto Rickshaw":
 		width=1.4; length=2.75; max_speed=21.; acceleration=8.; steer=1.9; wheel_radius=.31
@@ -43,7 +45,7 @@ func create(kind: String, col: Color, is_traffic: bool = false) -> void:
 		width=1.85; length=4.65; max_speed=39.; acceleration=15.; steer=1.4; wheel_radius=.38
 	collision_layer=4; collision_mask=1|4
 	floor_snap_length=.5
-	var c=CollisionShape3D.new(); var s=BoxShape3D.new(); s.size=Vector3(width*.91,1.15 if kind != "City Bus" and kind != "Goods Truck" else 2.4,length*.95); c.shape=s; c.position.y=.77 if kind != "City Bus" and kind != "Goods Truck" else 1.35; add_child(c)
+	var c=CollisionShape3D.new(); var s=BoxShape3D.new(); s.size=Vector3(width*.91,1.15 if kind != "City Bus" and kind != "Goods Truck" else 2.4,length*.95); c.shape=s; c.position.y=.575 if kind != "City Bus" and kind != "Goods Truck" else 1.2; add_child(c)
 	model=Node3D.new(); model.name="Body"; add_child(model)
 	_build_model()
 	activated = true
@@ -60,6 +62,9 @@ func _wheel(at: Vector3, radius: float, thickness: float) -> void:
 		V.sphere(holder,Vector3(outer,0,0),Vector3(.051,.132,.132),Color("b5b9bb"))
 
 func _build_model() -> void:
+	if vehicle_type=="458 Italia":
+		sports()
+		return
 	var dark=Color("213238"); var glass=Color("416a71"); var black=Color("25292b")
 	if vehicle_type == "Scooter":
 		V.box(model,Vector3(0,.48,.02),Vector3(.50,.22,1.65),paint)
@@ -161,12 +166,15 @@ func tick(dt: float) -> void:
 	if driver:
 		var gas=(1.0 if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP) else 0.0) - (1.0 if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN) else 0.0)
 		var turn=(1.0 if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT) else 0.0) - (1.0 if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT) else 0.0)
+		throttle=gas
+		steer_input=move_toward(steer_input,turn,dt*(5.1 if turn!=0 else 7.4))
+		turn=steer_input
 		brake_on=Input.is_physical_key_pressed(KEY_SPACE)
 		if absf(gas)>.1: speed=move_toward(speed,gas*max_speed if gas>0. else -max_speed*.33,dt*acceleration*(1.5 if speed*gas<0. else 1.0))
 		else: speed=move_toward(speed,0.,dt*3.8)
 		if brake_on: speed=move_toward(speed,0.,dt*34.)
 		if absf(speed)>.4:
-			rotation.y += turn*dt*steer*signf(speed)*clampf(absf(speed)/4.,.28,1.)*(1.0 if absf(speed)<17. else .65)
+			rotation.y += turn*dt*steer*signf(speed)*clampf(absf(speed)/4.,.28,1.)*clampf(1.1-absf(speed)*.016,.43,1.)
 	elif traffic:
 		speed=move_toward(speed,npc_speed,dt*6.)
 	else:
@@ -183,9 +191,52 @@ func tick(dt: float) -> void:
 				speed *= .28
 				if traffic: speed=-.7
 				break
-	for wheel in wheel_nodes: wheel.rotate_x(-speed*dt/maxf(wheel_radius,.1))
+	wheel_spin=fmod(wheel_spin-speed*dt/maxf(wheel_radius,.1),TAU)
+	if coupe_body:
+		coupe_body.rotation.z=lerpf(coupe_body.rotation.z,steer_input*minf(absf(speed)/29.,1.)*.048,dt*6.)
+		coupe_body.position.y=.676+.004*sin(wheel_spin)*minf(1.,absf(speed)*.08)
+		if tail_mesh:tail_mesh.material_override=V.mat(Color("e00c09"),.19,2.4 if driver and (brake_on or throttle<0) else .27)
+	for i in wheel_nodes.size():
+		var wheel=wheel_nodes[i]
+		wheel.basis=Basis(Vector3.UP,steer_input*.38 if driver and wheel.position.z<0. else 0.)*Basis(Vector3.RIGHT,wheel_spin-(PI*.5 if coupe_body else 0.))
 	if absf(global_position.x)>city_limit or absf(global_position.z)>city_limit:
 		global_position.x=clampf(global_position.x,-city_limit,city_limit)
 		global_position.z=clampf(global_position.z,-city_limit,city_limit)
 		if traffic: rotation.y+=PI
 		speed=0.
+
+var wheel_spin=0.
+var steer_input=0.
+var tail_mesh
+var throttle=0.
+var coupe_body
+func sports():
+	var car=preload("res://assets/models/italia.glb").instantiate()
+	model.add_child(car)
+	coupe_body=car.find_child("main",true,false)
+	for corner in ["fl","fr","rl","rr"]:
+		wheel_nodes.append(car.find_child("wheel_"+corner,true,false))
+	for part in car.find_children("*","MeshInstance3D",true,false):
+		var tag=String(part.name).to_lower()
+		var material=V.mat(Color("161820"),.51)
+		if tag=="body":
+			material=V.mat(paint,.19)
+			material.metallic=.32
+			material.clearcoat_enabled=true
+			material.clearcoat=.85
+			material.clearcoat_roughness=.125
+		elif tag.begins_with("glass"):
+			material=V.mat(Color("101824"),.12)
+			material.metallic=.68
+		elif tag.begins_with("rim") or tag in ["metal","chrome","lights"]:
+			material=V.mat(Color("afb4bd"),.24)
+			material.metallic=.78
+		elif tag.begins_with("tire"):material=V.mat(Color("19191b"),.85)
+		elif tag=="lights_red":
+			tail_mesh=part
+			material=V.mat(Color("c5140a"),.19,.52)
+		elif tag=="leds":material=V.mat(Color("ffefcc"),.15,2.)
+		elif tag.begins_with("brake"):material=V.mat(Color("ab2311"),.37)
+		part.material_override=material
+	V.box(model,Vector3(0,.517,2.267),Vector3(.49,.125,.032),Color("eceae2"))
+	V.sign(model,"PB 10 AJ 4580",Vector3(0,.517,2.287),0.,.051,Color("15161b"))

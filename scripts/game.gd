@@ -8,8 +8,8 @@ var player: CharacterBody3D
 var player_model: Node3D
 var player_collision: CollisionShape3D
 var camera: Camera3D
-var camera_yaw: float=.112
-var camera_pitch: float=.101
+var camera_yaw: float=.425
+var camera_pitch: float=.128
 var camera_far: bool=false
 var current_car: CharacterBody3D
 var nearest_car: CharacterBody3D
@@ -63,6 +63,7 @@ var fullmap: Control
 var map_panel: PanelContainer
 var pause_panel: PanelContainer
 var horn: AudioStreamPlayer
+var motor:AudioStreamPlayer
 var headlights_on: bool=true
 var headlight: SpotLight3D
 
@@ -89,11 +90,12 @@ func _ready() -> void:
 		camera.far=335.0
 		env.environment.fog_density=.0023
 	_make_horn()
+	_make_engine()
 	begin_patrol()
 	last_pos=player.position
 	ready_game=true
 	if not OS.has_feature("web"): Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
-	message("1-3  Driving jobs     M  Map     F1  Controls     V  Hide HUD",9.)
+	message("1–3   Jobs      4   Flyover circuit      F1   Controls",5.)
 	# Headless CI can exercise movement, streaming and missions without a display.
 	if "--smoke-test" in OS.get_cmdline_user_args(): _smoke_test.call_deferred()
 
@@ -127,7 +129,8 @@ func _update_environment() -> void:
 func _create_player() -> void:
 	player=CharacterBody3D.new(); player.name="Player"; player.position=Vector3(18,.2,44); player.collision_layer=2; player.collision_mask=1|4; player.floor_snap_length=.5; add_child(player)
 	player_collision=CollisionShape3D.new(); var capsule=CapsuleShape3D.new(); capsule.height=1.85; capsule.radius=.35; player_collision.shape=capsule; player_collision.position.y=.93; player.add_child(player_collision)
-	player_model=V.person(player,Color("20495b"),Color("414b53"),Color("ad7956"),true,true)
+	player_model=preload("res://scripts/actor.gd").new()
+	player.add_child(player_model)
 
 func _create_camera() -> void:
 	camera=Camera3D.new(); camera.name="ThirdPersonCamera"; camera.fov=57.; camera.near=.13; camera.far=1150.; add_child(camera); camera.current=true
@@ -140,7 +143,8 @@ func _spawn_car(kind: String, pos: Vector3, angle: float, color: Color, is_npc: 
 	return car
 
 func _create_vehicles() -> void:
-	_spawn_car("SUV",Vector3(14.0,.05,36.46),0.,Color("882020"))
+	_spawn_car("458 Italia",Vector3(14.12,.05,40.15),-.17,Color("cb2412"))
+	_spawn_car("SUV",Vector3(14.0,.05,13.8),0.,Color("ded8ce"))
 	_spawn_car("Auto Rickshaw",Vector3(10.7,.05,70.),0.,Color("d4ac39"))
 	_spawn_car("Scooter",Vector3(-10.6,.05,-41.),PI,Color("a94a39"))
 	_spawn_car("Sedan",Vector3(-58.,.05,11.1),PI/2.,Color("486271"))
@@ -247,7 +251,7 @@ func _physics_process(dt: float) -> void:
 		move.y=(1. if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN) else 0.)-(1. if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP) else 0.)
 		var direction=Vector3(move.x,0,move.y).rotated(Vector3.UP,camera_yaw).normalized()
 		var running=Input.is_physical_key_pressed(KEY_SHIFT)
-		var speed=7.7 if running else 4.0
+		var speed=6.35 if running else 2.78
 		player.velocity.x=move_toward(player.velocity.x,direction.x*speed,dt*24.)
 		player.velocity.z=move_toward(player.velocity.z,direction.z*speed,dt*24.)
 		if player.is_on_floor():
@@ -255,10 +259,15 @@ func _physics_process(dt: float) -> void:
 			if Input.is_physical_key_pressed(KEY_SPACE): player.velocity.y=5.2
 		else: player.velocity.y-=dt*19.5
 		player.move_and_slide()
+		var cell=city.get_cell(player.position)
+		var dx=absf(player.position.x-250*cell.x)-city.road_width(cell.x)/2.
+		var dz=absf(player.position.z-250*cell.y)-city.road_width(cell.y)/2.
+		var sidewalk=minf(dx,dz)>0 and minf(dx,dz)<4.3
+		player_model.position.y=move_toward(player_model.position.y,.12 if sidewalk else .0,dt*2.)
 		if move.length()>.1:
 			player.rotation.y=lerp_angle(player.rotation.y,atan2(-direction.x,-direction.z),dt*12.)
 		animation_phase+=dt*(13. if running else 9.)
-		V.animate_person(player_model,animation_phase,move.length()>.1,.95 if running else .67)
+		player_model.step(dt,Vector2(player.velocity.x,player.velocity.z).length(),not player.is_on_floor())
 		player.position.x=clampf(player.position.x,-City.LIMIT,City.LIMIT)
 		player.position.z=clampf(player.position.z,-City.LIMIT,City.LIMIT)
 	else:
@@ -273,6 +282,7 @@ func _physics_process(dt: float) -> void:
 		if discovered.size()>1: message("District discovered: "+district,3.8)
 	_find_nearest_car(focus)
 	_check_job(focus)
+	race_tick(dt,focus)
 	police_tick(dt,focus)
 	hour=fposmod(hour+dt*.017,24.)
 	environment_timer+=dt
@@ -283,11 +293,20 @@ func _physics_process(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	if not ready_game: return
+	motor.stream_paused=paused or map_open or current_car==null
+	if current_car and not paused and not map_open:
+		var k=absf(current_car.speed)
+		var gear=clampi(int(k/10.),0,4)
+		var pitch=.75+k*.036+(k-gear*10.)*.064+maxf(0.,current_car.throttle)*.12
+		motor.pitch_scale=lerpf(motor.pitch_scale,pitch,1.-exp(-dt*9.))
+		motor.volume_db=-23.+minf(k*.23,6.)+absf(current_car.throttle)*4.
 	if not paused and not map_open:
-		var focus=player.position+Vector3(0,1.073,0) if current_car==null else current_car.position+Vector3(0,1.15,0)
+		var focus=player.position+Vector3(0,1.121,0) if current_car==null else current_car.position+Vector3(0,1.02,0)
+		var drive_speed=absf(current_car.speed) if current_car else 0.
+		camera.fov=lerpf(camera.fov,58.+minf(11.,drive_speed*.27),1.-exp(-dt*4.))
 		if current_car!=null:
-			camera_yaw=lerp_angle(camera_yaw,current_car.rotation.y,dt*(1.5 if absf(current_car.speed)>2. else .15))
-		var dist=4.12 if current_car==null else (7.1 if current_car.length<5. else 12.)
+			camera_yaw=lerp_angle(camera_yaw,current_car.rotation.y,1.-exp(-dt*(4.8 if absf(current_car.speed)>2. else .09)))
+		var dist=3.92 if current_car==null else (6.36+drive_speed*.023 if current_car.length<5. else 12.)
 		if camera_far: dist*=1.65
 		var desired=focus+Vector3(0,sin(camera_pitch)*dist,cos(camera_pitch)*dist).rotated(Vector3.UP,camera_yaw)
 		var query=PhysicsRayQueryParameters3D.create(focus,desired,1)
@@ -315,6 +334,7 @@ func _interact() -> void:
 	if current_car!=null:
 		if absf(current_car.speed)>3.:
 			message("Stop the vehicle before getting out.",2.2); return
+		race_end()
 		var car=current_car
 		var side=car.transform.basis.x.normalized()* (car.width*.5+1.1)
 		player.position=car.position+side+Vector3(0,.2,0)
@@ -323,6 +343,7 @@ func _interact() -> void:
 		player_model.visible=true; player_collision.set_deferred("disabled",false)
 		player.velocity=Vector3.ZERO; message("On foot",1.2)
 	elif nearest_car!=null:
+		if DisplayServer.get_name()!="headless" and not motor.playing: motor.play()
 		current_car=nearest_car; current_car.driver=true; current_car.traffic=false
 		player_model.visible=false; player_collision.set_deferred("disabled",true)
 		camera_yaw=current_car.rotation.y; camera_pitch=.20
@@ -366,10 +387,14 @@ func _input(event: InputEvent) -> void:
 			if not paused and not map_open: _select_job(1)
 		KEY_3:
 			if not paused and not map_open: _select_job(2)
+		KEY_4:
+			if not paused and not map_open: race_start()
 		KEY_X:
+			if gate_index>=0: race_end(); message("Circuit cancelled")
 			if job_index>=0: job_index=-1; mission_marker.visible=false; message("Job cancelled. Explore freely.",3.0)
 
 func _recover() -> void:
+	race_end()
 	var body: Node3D=current_car if current_car!=null else player
 	var p=body.position; var cell=city.get_cell(p)
 	if absf(p.x-cell.x*City.CELL)<absf(p.z-cell.y*City.CELL):
@@ -388,6 +413,7 @@ func _make_marker() -> void:
 	mission_marker.visible=false
 
 func _select_job(index: int) -> void:
+	race_end()
 	job_index=index; job_stage=0; target=jobs[index].pickup
 	mission_marker.position=target; mission_marker.visible=true
 	message("Job accepted: "+jobs[index].name,3.0)
@@ -427,11 +453,11 @@ func _make_horn() -> void:
 	wav.data=samples; horn.stream=wav; horn.volume_db=-8.
 
 func _save_progress() -> void:
-	var cfg=ConfigFile.new(); cfg.set_value("player","cash",cash); cfg.set_value("player","completed",completed); cfg.save("user://progress.cfg")
+	var cfg=ConfigFile.new(); cfg.set_value("player","cash",cash); cfg.set_value("player","completed",completed); cfg.set_value("player","circuit",record); cfg.save("user://progress.cfg")
 func _load_progress() -> void:
 	var cfg=ConfigFile.new()
 	if cfg.load("user://progress.cfg")==OK:
-		cash=int(cfg.get_value("player","cash",0)); completed=int(cfg.get_value("player","completed",0))
+		record=float(cfg.get_value("player","circuit",0.)); cash=int(cfg.get_value("player","cash",0)); completed=int(cfg.get_value("player","completed",0))
 
 func _style(bg: Color=Color("192725e8"),border: Color=Color("ffffff18")) -> StyleBoxFlat:
 	var style=StyleBoxFlat.new(); style.bg_color=bg; style.border_color=border; style.set_border_width_all(1); style.set_corner_radius_all(8)
@@ -484,6 +510,7 @@ func _make_hud() -> void:
 	_label(cb,"Space               Vehicle brake",14)
 	_label(cb,"E                      Enter / exit",14)
 	_label(cb,"M / C                Map / camera",14)
+	_label(cb,"4 / X                 Circuit / cancel",14)
 	_label(cb,"1 / 2 / 3            Driving jobs",14)
 	_label(cb,"H/T/L/R   Horn / time / lights / recover",14)
 	_label(cb,"F1                    Hide controls",14,Color("b9c8b9"))
@@ -497,7 +524,7 @@ func _make_hud() -> void:
 	_label(pb,"GAME PAUSED",18,Color("9fb9a7"),true)
 	_label(pb,"ESC  Resume      M  World map",19,Color("f2eee0"),true)
 	_label(pb,"1  Clock Tower Courier  ·  Rs. 850\n2  Factory Supply Run  ·  Rs. 1,300\n3  Airport Express  ·  Rs. 1,800",17,Color("e5d6ac"),true)
-	_label(pb,"Open-world prototype  •  Original game\nProgress saves after completed jobs.",14,Color("a6b9ab"),true)
+	_label(pb,"4   Flyover circuit    •    X   Cancel\nProgress saves after completed jobs.",14,Color("a6b9ab"),true)
 	pause_panel.visible=false
 	_update_hud()
 
@@ -510,20 +537,25 @@ func _update_hud() -> void:
 	var focus=player.position if current_car==null else current_car.position
 	var heading=player.rotation.y if current_car==null else current_car.rotation.y
 	district_label.text=city.district(city.get_cell(focus))
-	job_card.visible=job_index>=0 or show_controls
+	job_card.visible=gate_index>=0 or job_index>=0 or show_controls
 	money_label.text="Rs. %d"%cash; time_label.text="%s  •  %d jobs"%[_clock(),completed]
-	if job_index>=0:
+	if gate_index>=0:
+		job_title.text="PB 10    /    %s    /    %.2f s"%["START" if gate_index==0 else "GATE %d / 8"%gate_index,race_time]
+		job_text.text="%s    •    %d m    •    Best %s"%[NOTES[gate_index],focus.distance_to(target),"%.2f s"%record if record else "—"]
+	elif job_index>=0:
 		job_title.text=jobs[job_index].name.to_upper()
 		var d=Vector2(target.x-focus.x,target.z-focus.z).length()
 		job_text.text=("Pickup" if job_stage==0 else "Deliver")+"  •  %s  •  Rs. %d reward"%["%.1f km"%(d/1000.) if d>=1000. else "%d m"%int(d),jobs[job_index].reward]
 	else:
 		job_title.text="FREE ROAM"; job_text.text="1 Courier  ·  2 Factory Supplies  ·  3 Airport Express"
+	speed_label.get_parent().get_parent().visible=current_car!=null
+	interaction_label.get_parent().get_parent().visible=show_controls or (current_car==null and nearest_car!=null)
 	if current_car!=null:
 		type_label.text=current_car.vehicle_type.to_upper(); speed_label.text="%d km/h"%int(absf(current_car.speed)*3.6)
 		interaction_label.text="E Exit   •   Space Brake   •   H Horn"
 	else:
 		type_label.text="ON FOOT"; speed_label.text="%d km/h"%int(Vector2(player.velocity.x,player.velocity.z).length()*3.6)
-		interaction_label.text="E  Enter "+nearest_car.vehicle_type if nearest_car!=null else "Walk to a parked vehicle  ·  E to enter"
+		interaction_label.text=("Get in   /   " if DisplayServer.is_touchscreen_available() else "E  Enter ")+nearest_car.vehicle_type if nearest_car!=null else "Walk to a parked vehicle  ·  E to enter"
 	notice_label.get_parent().visible=notice_time>0. or show_controls
 	notice_label.text=notice if notice_time>0. else "%.1f km travelled  ·  %d districts discovered"%[travel_distance/1000.,discovered.size()]
 	var points: Array[Vector3]=[]
@@ -531,7 +563,7 @@ func _update_hud() -> void:
 		if v.position.distance_to(focus)<400.: points.append(v.position)
 	for m in [minimap,fullmap]:
 		if patrol: m.police=Vector2(patrol.position.x,patrol.position.z)
-		m.player_pos=focus; m.player_heading=heading; m.target=target; m.target_active=job_index>=0; m.car_points=points; m.queue_redraw()
+		m.player_pos=focus; m.player_heading=heading; m.target=target; m.target_active=job_index>=0 or gate_index>=0; m.car_points=points; m.queue_redraw()
 
 func _smoke_test() -> void:
 	await get_tree().physics_frame
@@ -542,6 +574,8 @@ func _smoke_test() -> void:
 	assert(nearest_car!=null,"Could not find starter car")
 	_interact()
 	assert(current_car!=null,"Vehicle entry failed")
+	assert(current_car.vehicle_type=="458 Italia" and current_car.wheel_nodes.size()==4 and current_car.coupe_body!=null,"Coupe not loaded")
+	assert(player_model.bones.get_bone_count()>=13,"Player skeleton missing")
 	assert(not player_model.visible,"Player should be hidden while driving")
 	var before=current_car.position
 	current_car.speed=7.0
@@ -563,6 +597,13 @@ func _smoke_test() -> void:
 	var previous_cash=cash; var previous_completed=completed
 	_check_job(current_car.position)
 	assert(job_index==-1 and cash>previous_cash,"Delivery trigger failed")
+	var old_record=record
+	race_start()
+	race_tick(.1,COURSE[1])
+	assert(gate_index==0)
+	for point in COURSE: race_tick(9.,point)
+	assert(gate_index==-1 and record>0 and cash==previous_cash+4350)
+	record=old_record
 	cash=previous_cash; completed=previous_completed; _save_progress()
 	current_car.speed=0.; _interact()
 	assert(current_car==null and player_model.visible,"Vehicle exit failed")
@@ -575,7 +616,7 @@ func _smoke_test() -> void:
 		assert(car.model.get_child_count()>0,"Missing vehicle geometry")
 		vehicles.erase(car); car.queue_free()
 	_toggle_map(); assert(map_open,"Map toggle failed"); _toggle_map()
-	print("SMOKE TEST PASS: pursuit and escape, city chunks, vehicle entry/exit, 8 vehicle types, pickup/drop, map streaming and world map")
+	print("SMOKE TEST PASS: circuit gates and reward, player skeleton, coupe, pursuit and escape, city chunks, vehicle entry/exit, 8 vehicle types, pickup/drop, map streaming and world map")
 	get_tree().quit(0)
 
 var heat=0
@@ -627,7 +668,7 @@ func police_tick(dt,focus):
 				patrol.position=focus+current_car.transform.basis.z*19.+Vector3.UP*.18
 			patrol.speed=12.
 			response=0.
-			siren.play()
+			if DisplayServer.get_name()!="headless": siren.play()
 		heat=mini(3,heat+1)
 		message("Police pursuit  /  "+("Collision" if crash else "Speeding")+"  /  Stop to pay or lose the patrol",4.)
 		speeding=0.; grace=5.; cool=0.
@@ -665,3 +706,90 @@ func police_tick(dt,focus):
 		siren.stop()
 		heat=0;cool=0.;caught=0.;grace=8.;speeding=0.
 		patrol_label.add_theme_color_override("font_color",Color("aacddc"))
+
+func _make_engine():
+	motor=AudioStreamPlayer.new()
+	add_child(motor)
+	var sound=AudioStreamWAV.new()
+	sound.format=AudioStreamWAV.FORMAT_16_BITS
+	sound.mix_rate=22050
+	sound.loop_mode=AudioStreamWAV.LOOP_FORWARD
+	sound.loop_end=22050
+	var pcm=PackedByteArray()
+	pcm.resize(44100)
+	var noise=RandomNumberGenerator.new()
+	noise.seed=37
+	var rumble=0.
+	for i in 22050:
+		var t=i/22050.
+		var a=TAU*54.*t+.13*sin(TAU*9*t)
+		rumble=.84*rumble+.16*noise.randf_range(-1.,1.)
+		var y=sin(a)+.56*sin(a*2.01-.54*TAU*t)+.33*sin(4*a)+.175*sin(7*a)+rumble*(.62+.39*cos(2*a))
+		pcm.encode_s16(2*i,int(24000.*tanh(y)))
+	sound.data=pcm
+	motor.stream=sound
+	motor.volume_db=-25.
+
+# Start gate, bridge crossing, southern return and finish straight.
+const COURSE=[Vector3(3,0,1),Vector3(-250,0,0),Vector3(-500,5.64,0),Vector3(-750,0,0),Vector3(-750,0,250),Vector3(-500,0,250),Vector3(-250,0,250),Vector3(0,0,250),Vector3(0,0,43)]
+const NOTES=["Turn west","Straight onto bridge","Cross the deck","Left at junction","Left to east road","Straight","Straight","Left for finish","Finish"]
+var gate_index=-1
+var race_time=0.
+var record=0.
+var gantry:Node3D
+
+func race_end():
+	gate_index=-1
+	if gantry: gantry.hide()
+
+func gate_show():
+	target=COURSE[gate_index]
+	gantry.position=target
+	gantry.rotation.y=0 if gate_index in [0,4,8] else PI/2
+	gantry.show()
+
+func race_start():
+	if gate_index>=0:
+		race_end()
+		message("Circuit cancelled")
+		return
+	if current_car==null:
+		message("Get in a car first, then select Race")
+		return
+	if not gantry:
+		gantry=Node3D.new()
+		add_child(gantry)
+		for side in [-1,1]:
+			for i in 8:
+				var p=V.box(gantry,Vector3(9*side,.45+i*.9,0),Vector3(.34,.9,.34),Color.BLACK)
+				if i%2==0: p.material_override=V.mat(Color("ffc32a"),.5,1.5)
+		V.box(gantry,Vector3(0,7,0),Vector3(18.4,1.15,.35),Color("13212f"))
+		for side in [-1,1]:
+			V.sign(gantry,"PB 10     /     FLYOVER CIRCUIT",Vector3(0,7,side*.2),0 if side==1 else PI,.61,Color("ffd767"))
+		for i in 24:
+			for j in 2:
+				V.box(gantry,Vector3(i*.75-8.625,.088,j*.75),Vector3(.75,.024,.75),Color.WHITE if (i+j)%2 else Color.BLACK)
+	job_index=-1
+	mission_marker.hide()
+	gate_index=0
+	race_time=0.
+	gate_show()
+	message("Pass through the first gate to start the clock",4.)
+
+func race_tick(dt,focus):
+	if gate_index<0: return
+	if gate_index>0: race_time+=dt
+	var delta_pos=gantry.to_local(focus)
+	if absf(delta_pos.x)>9. or absf(delta_pos.z)>3. or absf(delta_pos.y)>2.2: return
+	gate_index+=1
+	if gate_index<COURSE.size():
+		gate_show()
+		notice_time=0.
+		return
+	var best=record==0. or race_time<record
+	if best: record=race_time
+	var prize=3500 if race_time<=80. else (2200 if race_time<=110. else 1200)
+	cash+=prize
+	message("%s   %.2f s    /    +Rs. %d"%["PERSONAL BEST" if best else "FINISH",race_time,prize],8.)
+	race_end()
+	_save_progress()

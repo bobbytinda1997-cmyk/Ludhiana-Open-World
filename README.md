@@ -1,4 +1,4 @@
-# LUDHIANA: CITY ROADS — v0.3
+# LUDHIANA: CITY ROADS — v0.4
 An original native 3D open-world prototype in Godot Engine. Explore a fictionalized, Ludhiana-inspired Punjab city and countryside with third-person walking, driving, traffic, pedestrians, day/night, and delivery jobs.
 
 ## Street patrol update
@@ -12,7 +12,7 @@ Watch the flashing minimap dot. Driving above 80 km/h for over 1.25 seconds or a
 
 To track updates to this repository, select it in Vercel's **Import Git Repository** screen. Keep the root directory at the repository root. The included vercel.json runs python3 build_web.py and publishes dist. The build downloads the official Godot 4.8 editor and single-threaded web template and verifies their hashes. For a local web build on Linux x86-64, run `python3 build_web.py` followed by `python3 -m http.server 8080 -d dist`.
 
-Use a WebGL 2 browser. Click the game to look around with your mouse. Press E to enter the SUV and 1 to start a courier job. On a phone, rotate to landscape and use the touch buttons. The web edition reduces view distance and limits shadows to nearby streets for performance. Game progress stays in this browser on this device.
+Use a WebGL 2 browser. Click the game to look around with your mouse. Press E to enter the 458 Italia and 1 to start a courier job. On a phone, rotate to landscape and use the touch buttons. The web edition reduces view distance and limits shadows to nearby streets for performance. Game progress stays in this browser on this device.
 
 ## Play on Windows (no coding necessary)
 1. Extract this ZIP to a folder (do not run it from inside the ZIP).
@@ -55,7 +55,7 @@ The initial scene generates the closest nine city tiles immediately and continue
 | Esc | Pause/resume; releases captured mouse |
 
 ### Your first job
-At spawn, the silver SUV is nearby. Press **E** to enter it. Press **1** for the Clock Tower Courier job. Drive to the yellow marker near the clock tower, collect the parcel automatically within 17 m, then follow the yellow objective on the minimap to Model Town. Stay in a vehicle for delivery. Press **M** for the whole map. Complete more jobs to earn rupees.
+At spawn, the red 458 Italia is nearby. Press **E** to enter it. Press **1** for the Clock Tower Courier job. Drive to the yellow marker near the clock tower, collect the parcel automatically within 17 m, then follow the yellow objective on the minimap to Model Town. Stay in a vehicle for delivery. Press **M** for the whole map. Complete more jobs to earn rupees.
 
 ## Source and verification
 - `Main.tscn` — game entry scene
@@ -74,7 +74,7 @@ godot --headless --path Ludhiana_Open_World -- --smoke-test
 The test creates a temporary game reward then restores the saved balance and job count.
 
 ## Important scope and limitations
-This is **v0.3, a playable prototype**, not a finished AAA game. The street plan is a fictionalized grid inspired by district names, NOT a verified reproduction of real Ludhiana streets or exact landmark architecture. Building and vehicle meshes are procedural, stylized 3D placeholders, not high-fidelity art or real licensed vehicle brands. Building interiors, complex vehicle damage, traffic signals/realistic routing, advanced combat, multiplayer and voice acting are not implemented. Most buildings are collision-enabled facades; the fuel plaza, roads and city grounds are explorable. NPC traffic is simple lane-following rather than a full GTA-style traffic simulation. Performance depends on hardware.
+This is **v0.4, a playable indie build**, not a finished AAA game. The street plan is a fictionalized grid inspired by district names, NOT a verified reproduction of real Ludhiana streets or exact landmark architecture. Building and vehicle meshes are procedural, stylized 3D placeholders, not high-fidelity art or real licensed vehicle brands. Building interiors, complex vehicle damage, traffic signals/realistic routing, advanced combat, multiplayer and voice acting are not implemented. Most buildings are collision-enabled facades; the fuel plaza, roads and city grounds are explorable. NPC traffic is simple lane-following rather than a full GTA-style traffic simulation. Performance depends on hardware.
 
 The project uses original code, geometry, fictional shop signs and synthetic sound effects; it does not include GTA maps, logos, characters, music or assets. No soundtrack is included. Godot is a separate engine under its own license. This ZIP contains the game project/source, not a precompiled Windows executable; a Windows build requires matching Godot Windows export templates.
 
@@ -94,4 +94,10 @@ The compressed texture maps and panorama in assets/surfaces are based on these C
 - [Red Brick](https://polyhaven.com/a/red_brick)
 - [Kloofendal 48d Partly Cloudy Pure Sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)
 
-The models, street layout, traffic and lighting are original game elements. This is an artistic interpretation of Ludhiana.
+The street layout, traffic and lighting are original game elements. This is an artistic interpretation of Ludhiana.
+
+## v0.4 • PB 10 Flyover Circuit
+
+Press E to enter the red coupe, then 4 (Race on touch). Drive through the start gantry near the first intersection. Turn west, cross the flyover on the raised deck, turn south, head east and return north through the finish. The clock starts at the first gate. Clear the eight remaining gates in order. Finish within 80 seconds for Rs. 3,500 or within 110 seconds for Rs. 2,200. Other finishes earn Rs. 1,200. Best time and cash save locally. Press 4 again or X to cancel. Recovery, changing jobs and exiting the car cancel a run. Police can still pursue you during the race.
+
+The coupe mesh adapts [Ferrari 458 Italia by vicent091036](https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6) via [three.js](https://github.com/mrdoob/three.js/blob/dev/examples/models/gltf/ferrari.glb), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes include mesh simplification, removing parts, revised materials, plates and wheel animation. The playable character uses a head adapted from the [MakeHuman CC0 base mesh](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj) with original clothing, skeleton and procedural animation.

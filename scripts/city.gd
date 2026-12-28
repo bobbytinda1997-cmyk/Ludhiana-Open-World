@@ -60,7 +60,7 @@ void fragment(){
 	asphalt.set_shader_parameter("road_tex",load("res://assets/surfaces/asphalt_02.jpg"))
 	var ground = StaticBody3D.new(); ground.name="Terrain"; add_child(ground)
 	V.box(ground,Vector3(0,-.32,0),Vector3(LIMIT*2.+250.,.5,LIMIT*2.+250.),Color("899461"))
-	V.collision_box(ground,Vector3(0,-.36,0),Vector3(LIMIT*2.+250.,.64,LIMIT*2.+250.))
+	V.collision_box(ground,Vector3(0,-.285,0),Vector3(LIMIT*2.+250.,.64,LIMIT*2.+250.))
 	request_chunks(at)
 	# All immediate tiles first; other districts stream as the player travels.
 	for i in range(mini(9,queue.size())): _generate(queue.pop_front())
@@ -203,6 +203,17 @@ func building(pos: Vector3, w: float, d: float, h: float, market: bool, front: i
 			for wi in range(maxi(2,int(d/7.))):
 				var off=lerpf(-d*.37,d*.37,float(wi)/maxf(1.,float(maxi(2,int(d/7.))-1)))
 				b(pos+Vector3(side*(w/2.+.045),y,off),Vector3(.065,1.25,1.42),win)
+		if f>0 and f<5 and w>12.:
+			for side in [-1,1]:
+				var edge=side*w*.5
+				var center=d*.18*(1 if f%2 else -1)
+				b(pos+Vector3(edge+side*.7,y-1.14,center),Vector3(1.5,.21,5.8),trim)
+				b(pos+Vector3(edge+side*1.39,y-.66,center),Vector3(.12,.86,5.8),dark)
+				b(pos+Vector3(edge+side*1.39,y-.16,center),Vector3(.15,.1,5.82),roof)
+				for k in [-1,1]:
+					b(pos+Vector3(edge+side*.7,y-.67,center+k*2.83),Vector3(1.4,.9,.14),trim)
+				b(pos+Vector3(edge+side*.22,y-.55,-center),Vector3(.47,.73,1.17),Color("dad7ce"))
+				b(pos+Vector3(edge+side*.47,y-.55,-center),Vector3(.05,.56,.84),Color("525d61"))
 	if market:
 		for s in [-1,1]:
 			if (s<0 and front!=0) or (s>0 and front!=1): continue
@@ -306,9 +317,9 @@ func flyover() -> void:
 	var deck_height=5.4
 	_bridge_piece(Vector3(0,deck_height,0),Vector3(74.,.48,11.4),0.,ROAD)
 	for s in [-1,1]:
-		var run=76.; var rise=deck_height-.30; var length2=sqrt(run*run+rise*rise)
+		var run=76.; var rise=deck_height+.30; var length2=sqrt(run*run+rise*rise)
 		var tilt=-s*atan2(rise,run)
-		var middle=Vector3(s*(37.+run*.5),(deck_height+.30)*.5,0)
+		var middle=Vector3(s*(37.+run*.5),(deck_height-.30)*.5,0)
 		_bridge_piece(middle,Vector3(length2,.48,11.4),tilt,ROAD)
 		for side in [-1,1]:
 			_bridge_piece(middle+Vector3(0,.55,side*5.6),Vector3(length2,.6,.24),tilt,Color("a4a99c"))
