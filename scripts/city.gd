@@ -35,10 +35,12 @@ var landmarks: Dictionary = {
 }
 
 func start(at: Vector3) -> void:
+	make_crown()
 	asphalt=ShaderMaterial.new()
 	asphalt.shader=Shader.new()
 	asphalt.shader.code="""
 shader_type spatial;
+uniform sampler2D road_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 pos;
 void vertex(){pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
 float grain(vec2 p){vec3 v=fract(p.xyx*.1031); v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);}
@@ -49,10 +51,13 @@ void fragment(){
  float patch=(grain(floor(p*.27))-.5)*.006;
  vec2 edge=abs(mod(p+vec2(125.),250.)-125.);
  float track=abs(mod(min(edge.x,edge.y)+.9,3.6)-1.8);
- ALBEDO=vec3(.044,.047,.052)+grit+patch-.008*(1.-smoothstep(.07,.42,track));
+ vec3 worn=texture(road_tex,p*.129).rgb;
+ vec3 stone=texture(road_tex,p.yx*.32).rgb;
+ ALBEDO=(worn*.69+stone*.31)*vec3(.60,.62,.69)*(1.-.2*(1.-smoothstep(.07,.46,track)))+grit*.17;
  ROUGHNESS=.94;
 }
 """
+	asphalt.set_shader_parameter("road_tex",load("res://assets/surfaces/asphalt_02.jpg"))
 	var ground = StaticBody3D.new(); ground.name="Terrain"; add_child(ground)
 	V.box(ground,Vector3(0,-.32,0),Vector3(LIMIT*2.+250.,.5,LIMIT*2.+250.),Color("899461"))
 	V.collision_box(ground,Vector3(0,-.36,0),Vector3(LIMIT*2.+250.,.64,LIMIT*2.+250.))
@@ -114,18 +119,18 @@ func solid(pos: Vector3, size: Vector3) -> void:
 func flush() -> void:
 	for item in batches.values():
 		var mesh: Mesh = V.box_mesh
-		if item.mesh=="sphere": mesh=V.sphere_mesh
+		if item.mesh=="sphere": mesh=crown if item.color in [Color("446944"),Color("567a44"),Color("375c36"),Color("507639")] else V.sphere_mesh
 		elif item.mesh=="cylinder": mesh=V.cyl_mesh
 		var mm=MultiMesh.new(); mm.transform_format=MultiMesh.TRANSFORM_3D; mm.mesh=mesh
 		mm.instance_count=item.transforms.size()
 		for i in range(mm.instance_count): mm.set_instance_transform(i,item.transforms[i])
-		var inst=MultiMeshInstance3D.new(); inst.multimesh=mm; inst.material_override=asphalt if item.color==ROAD else V.mat(item.color)
+		var inst=MultiMeshInstance3D.new(); inst.multimesh=mm; inst.material_override=finish(item.color)
 		tile.add_child(inst)
 	batches.clear()
 
 func tree(pos: Vector3, size: float=1.0) -> void:
-	b(pos+Vector3(0,1.6*size,0),Vector3(.25,3.2,.25)*size,Color("77634d"),0.,"cylinder")
-	b(pos+Vector3(0,3.6*size,0),Vector3(3.35,2.85,3.35)*size,Color("446944"),0.,"sphere")
+	b(pos+Vector3(0,1.6*size,0),Vector3(.34,1.72,.34)*size,Color("77634d"),0.,"cylinder")
+	b(pos+Vector3(0,3.6*size,0),Vector3(4.2,3.9,4.2)*size,Color("446944"),0.,"sphere")
 	b(pos+Vector3(.8*size,3.2*size,.25*size),Vector3(2.2,2.2,2.1)*size,Color("567a44"),0.,"sphere")
 
 func lamp(pos: Vector3, side: float, axis: bool) -> void:
@@ -242,6 +247,14 @@ func clock_tower(pos: Vector3) -> void:
 	b(pos+Vector3(0,8.8,0),Vector3(9.9,15,9.9),sandstone); solid(pos+Vector3(0,8.8,0),Vector3(9.9,15,9.9))
 	for s in [-1,1]:
 		for t in [-1,1]: b(pos+Vector3(s*4.62,8.9,t*4.62),Vector3(.74,14.8,.74),pale)
+	for s in [-1,1]:
+		for k in [-1,0,1]:
+			for y in [4.1,9.7,14.1]:
+				b(pos+Vector3(k*2.53,y,s*4.99),Vector3(1.22,2.25,.14),bronze)
+				b(pos+Vector3(k*2.53,y,s*5.08),Vector3(.94,1.98,.09),Color("21333b"))
+				b(pos+Vector3(k*2.53,y,s*5.15),Vector3(.09,1.98,.09),pale)
+				b(pos+Vector3(k*2.53,y-1.16,s*5.12),Vector3(1.63,.20,.59),pale)
+				b(pos+Vector3(s*4.99,y,k*2.53),Vector3(.14,2.25,1.22),Color("273140"))
 	for i in [7.,12.,16.3,20.]: b(pos+Vector3(0,i,0),Vector3(10.7,.5,10.7),pale)
 	b(pos+Vector3(0,18.05,0),Vector3(10.1,3.6,10.1),sandstone)
 	for a in range(4):
@@ -254,7 +267,9 @@ func clock_tower(pos: Vector3) -> void:
 	b(pos+Vector3(0,21.,0),Vector3(8.6,1.4,8.6),bronze)
 	b(pos+Vector3(0,22.4,0),Vector3(6.4,1.4,6.4),sandstone)
 	b(pos+Vector3(0,23.7,0),Vector3(4.5,1.2,4.5),pale)
-	b(pos+Vector3(0,25.,0),Vector3(.6,2.0,.6),bronze)
+	b(pos+Vector3(0,25.,0),Vector3(5.6,5.8,5.6),Color("a0452c"),0.,"sphere")
+	b(pos+Vector3(0,28.6,0),Vector3(.15,1.7,.15),bronze)
+	b(pos+Vector3(0,28.25,0),Vector3(.87,.87,.87),Color("d6a047"),0.,"sphere")
 	V.sign(tile,"CLOCK TOWER",pos+Vector3(0,3,5.08),0.,.61)
 
 func make_station(pos: Vector3) -> void:
@@ -360,7 +375,7 @@ func _generate(cell: Vector2i) -> void:
 				if rng.randf()<.6: building(center,bw*.48,bd*.36,7.8,false,0)
 				continue
 			var residential=(district_name in ["Model Town","Sarabha Nagar","South City"])
-			b(center+Vector3(0,.01,0),Vector3(bw,.05,bd),Color("8d9874") if residential else Color("adab9b"))
+			b(center+Vector3(0,-.02,0),Vector3(bw,.05,bd),Color("8d9874") if residential else Color("adab9b"))
 			var count=2 if residential else 3
 			for a in range(count):
 				for k in range(count):
@@ -406,16 +421,87 @@ func street_life():
 			b(p+Vector3(0,1.64,0),Vector3(3.2,3.28,7.7),Color("c8a17e"))
 			solid(p+Vector3(0,1.64,0),Vector3(3.2,3.28,7.7))
 			b(p+Vector3(-s*1.62,1.26,0),Vector3(.11,2.52,6.94),Color("252c2b"))
+			for j in [-1,0,1]:
+				b(p+Vector3(-s*1.96,1.96,j*2.14),Vector3(.17,1.05,1.85),Color("483a2c"))
+				b(p+Vector3(-s*2.07,1.99,j*2.14),Vector3(.12,.045,1.85),Color("c2a16b"))
+				for k in 6:
+					b(p+Vector3(-s*2.09,2.14,j*2.14-.73+k*.29),Vector3(.12,.277,.185),shop_colors[k])
 			b(p+Vector3(-s*1.72,.64,0),Vector3(.71,1.15,6.67),Color("865032"))
 			b(p+Vector3(-s*1.75,3.12,0),Vector3(.37,.92,7.94),c)
 			V.sign(tile,["GILL MOTORS","AMRIT CHAI","PUNJAB DA DHABA","LASSI HOUSE","SINGH CYCLES","JAGRAON SWEETS"][[26,46,67,-29,-51,-73].find(z)],p+Vector3(-s*1.96,3.12,0),-s*PI/2,.57)
 			for i in 16:
 				b(p+Vector3(-s*2.17,2.49,-3.75+i*.5),Vector3(1.64,.112,.5),c if i%2 else Color("f7e3bd"))
 				b(p+Vector3(-s*2.93,2.37,-3.75+i*.5),Vector3(.12,.24,.5),c if i%2 else Color("fff0d0"))
-				b(p+Vector3(-s*1.95,1.37,-3.+i*.4),Vector3(.23,.42,.24),Color("e4a935") if i%3 else Color("c74322"),0.,"cylinder")
+				b(p+Vector3(-s*1.95,1.37,-3.+i*.4),Vector3(.18,.18,.18),Color("e4a935") if i%3 else Color("c74322"),0.,"cylinder")
 		for z in [-19,19]:
 			var p=Vector3(s*16.6,0,z)
 			b(p+Vector3(0,2.46,0),Vector3(.15,4.92,.15),Color("28292a"))
 			b(p+Vector3(0,4.35,0),Vector3(.62,1.77,.51),Color("20242a"))
 			for j in 3:
 				for face in [-1,1]: b(p+Vector3(0,4.94-.56*j,.29*face),Vector3(.39,.39,.18),[Color("c73117"),Color("cc8d26"),Color("41b661")][j],0.,"sphere")
+
+var finishes={}
+func finish(col:Color):
+	if col==ROAD:return asphalt
+	if finishes.has(col):return finishes[col]
+	var tex=""
+	var scale_uv=.23
+	var tint=col
+	if col==CURB or col==Color("a4a292"):
+		tex="pavement_02"
+		scale_uv=.37
+		tint=Color("a4a3a6")
+	elif col in [facade[4],facade[6],Color("c9a171"),Color("aaa89b")]:
+		tex="red_brick"
+		tint=Color("d29c78") if col==Color("c9a171") else Color("ad968c")
+		scale_uv=.29
+	elif col in facade or col in [Color("c8a17e"),Color("e0c59a"),Color("a8a69a"),Color("adab9b")]:
+		tex="plastered_wall_02"
+		scale_uv=.18
+	elif col==Color("466167"):
+		var glass=V.mat(Color("253848"),.21)
+		glass.metallic=.42
+		return glass
+	elif col in [Color("446944"),Color("567a44"),Color("375c36"),Color("507639")]:
+		return leaves
+	else: return V.mat(col)
+	var m=StandardMaterial3D.new()
+	m.albedo_texture=load("res://assets/surfaces/"+tex+".jpg")
+	m.albedo_color=tint
+	m.uv1_triplanar=true
+	m.uv1_world_triplanar=true
+	m.uv1_scale=Vector3.ONE*scale_uv
+	m.roughness=.91
+	m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	finishes[col]=m
+	return m
+
+var crown:ArrayMesh
+var leaves:StandardMaterial3D
+func make_crown():
+	var g=RandomNumberGenerator.new()
+	g.seed=812
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 164:
+		var az=g.randf()*TAU
+		var y=g.randf_range(-1.,1.)
+		var normal=Vector3(cos(az)*sqrt(1.-y*y),y,sin(az)*sqrt(1.-y*y))
+		var center=normal*g.randf_range(.24,.52)
+		var axis=normal.cross(Vector3.UP).normalized()
+		var down=normal.cross(axis)
+		var size=g.randf_range(.052,.12)
+		var shade=Color("1c3822").lerp(Color("86a13f"),clampf(.4+.41*y+g.randf_range(-.28,.3),0.,1.))
+		for j in 3:
+			var p=center+axis*size*(j-1.)*.42
+			var v=axis.rotated(normal,j*1.8)*size*.36
+			var u=down.rotated(normal,j*1.8)*size
+			for point in [p-v,p+u,p+v,p-v,p+v,p-u+normal*size*.34]:
+				st.set_normal((normal+Vector3.UP*.65).normalized())
+				st.set_color(shade)
+				st.add_vertex(point)
+	crown=st.commit()
+	leaves=StandardMaterial3D.new()
+	leaves.vertex_color_use_as_albedo=true
+	leaves.cull_mode=BaseMaterial3D.CULL_DISABLED
+	leaves.roughness=1.

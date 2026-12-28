@@ -1,4 +1,4 @@
-# LUDHIANA: CITY ROADS — v0.2
+# LUDHIANA: CITY ROADS — v0.3
 An original native 3D open-world prototype in Godot Engine. Explore a fictionalized, Ludhiana-inspired Punjab city and countryside with third-person walking, driving, traffic, pedestrians, day/night, and delivery jobs.
 
 ## Street patrol update
@@ -74,7 +74,7 @@ godot --headless --path Ludhiana_Open_World -- --smoke-test
 The test creates a temporary game reward then restores the saved balance and job count.
 
 ## Important scope and limitations
-This is **v0.2, a playable prototype**, not a finished AAA game. The street plan is a fictionalized grid inspired by district names, NOT a verified reproduction of real Ludhiana streets or exact landmark architecture. Building and vehicle meshes are procedural, stylized 3D placeholders, not high-fidelity art or real licensed vehicle brands. Building interiors, complex vehicle damage, traffic signals/realistic routing, advanced combat, multiplayer and voice acting are not implemented. Most buildings are collision-enabled facades; the fuel plaza, roads and city grounds are explorable. NPC traffic is simple lane-following rather than a full GTA-style traffic simulation. Performance depends on hardware.
+This is **v0.3, a playable prototype**, not a finished AAA game. The street plan is a fictionalized grid inspired by district names, NOT a verified reproduction of real Ludhiana streets or exact landmark architecture. Building and vehicle meshes are procedural, stylized 3D placeholders, not high-fidelity art or real licensed vehicle brands. Building interiors, complex vehicle damage, traffic signals/realistic routing, advanced combat, multiplayer and voice acting are not implemented. Most buildings are collision-enabled facades; the fuel plaza, roads and city grounds are explorable. NPC traffic is simple lane-following rather than a full GTA-style traffic simulation. Performance depends on hardware.
 
 The project uses original code, geometry, fictional shop signs and synthetic sound effects; it does not include GTA maps, logos, characters, music or assets. No soundtrack is included. Godot is a separate engine under its own license. This ZIP contains the game project/source, not a precompiled Windows executable; a Windows build requires matching Godot Windows export templates.
 
@@ -83,3 +83,15 @@ The project uses original code, geometry, fictional shop signs and synthetic sou
 2. Build a small photorealistic vertical slice with custom architecture, vegetation, road materials and authentic vehicle models.
 3. Expand NPC behaviour, intersections, day/night street lighting, vehicles, traffic incidents, economy and accessible interiors.
 4. Optimize chunks/LOD, animations and performance, then export a proper Windows executable.
+
+## Graphics update
+Play at https://ludhiana-city-roads.vercel.app/ . Press V for an unobstructed camera view and V again to restore the HUD. Use C to switch viewing distance. F1 reveals the control guide.
+
+The compressed texture maps and panorama in assets/surfaces are based on these CC0 [Poly Haven assets](https://polyhaven.com/license):
+- [Asphalt 02](https://polyhaven.com/a/asphalt_02)
+- [Pavement 02](https://polyhaven.com/a/pavement_02)
+- [Plastered Wall 02](https://polyhaven.com/a/plastered_wall_02)
+- [Red Brick](https://polyhaven.com/a/red_brick)
+- [Kloofendal 48d Partly Cloudy Pure Sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)
+
+The models, street layout, traffic and lighting are original game elements. This is an artistic interpretation of Ludhiana.

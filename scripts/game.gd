@@ -8,8 +8,8 @@ var player: CharacterBody3D
 var player_model: Node3D
 var player_collision: CollisionShape3D
 var camera: Camera3D
-var camera_yaw: float=.42
-var camera_pitch: float=.13
+var camera_yaw: float=.112
+var camera_pitch: float=.101
 var camera_far: bool=false
 var current_car: CharacterBody3D
 var nearest_car: CharacterBody3D
@@ -20,7 +20,7 @@ var vehicle_colors=[Color("f0e7d5"),Color("a54836"),Color("3a5663"),Color("b7bfc
 var vehicle_types=["Hatchback","Sedan","SUV","Auto Rickshaw","Scooter","City Bus","Goods Truck","Tractor"]
 var light: DirectionalLight3D
 var env: WorldEnvironment
-var sky_mat: ProceduralSkyMaterial
+var sky_mat: PanoramaSkyMaterial
 var hour: float=8.1
 var travel_distance: float=0.
 var last_pos=Vector3.ZERO
@@ -50,6 +50,7 @@ var ui_layer: CanvasLayer
 var district_label: Label
 var money_label: Label
 var time_label: Label
+var job_card:PanelContainer
 var job_title: Label
 var job_text: Label
 var speed_label: Label
@@ -86,13 +87,13 @@ func _ready() -> void:
 	if OS.has_feature("web"):
 		light.shadow_enabled=true; light.directional_shadow_max_distance=56.
 		camera.far=335.0
-		env.environment.fog_density=.0035
+		env.environment.fog_density=.0023
 	_make_horn()
 	begin_patrol()
 	last_pos=player.position
 	ready_game=true
 	if not OS.has_feature("web"): Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
-	message("Welcome to Ludhiana. Explore on foot or enter the parked SUV.",9.)
+	message("1-3  Driving jobs     M  Map     F1  Controls     V  Hide HUD",9.)
 	# Headless CI can exercise movement, streaming and missions without a display.
 	if "--smoke-test" in OS.get_cmdline_user_args(): _smoke_test.call_deferred()
 
@@ -100,33 +101,36 @@ func _set_environment() -> void:
 	env=WorldEnvironment.new(); add_child(env)
 	var e=Environment.new(); env.environment=e
 	e.background_mode=Environment.BG_SKY
-	sky_mat=ProceduralSkyMaterial.new(); sky_mat.sky_top_color=Color("5f9fc6"); sky_mat.sky_horizon_color=Color("d8b99a"); sky_mat.ground_bottom_color=Color("78846a"); sky_mat.ground_horizon_color=Color("d6c9ae")
+	sky_mat=PanoramaSkyMaterial.new()
+	sky_mat.panorama=load("res://assets/surfaces/sky.jpg")
+	e.sky_rotation=Vector3(.0,1.34,0.)
+	e.tonemap_mode=Environment.TONE_MAPPER_FILMIC
+	e.tonemap_exposure=.94
 	var s=Sky.new(); s.sky_material=sky_mat; e.sky=s
 	e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR; e.ambient_light_color=Color("c5d6db"); e.ambient_light_energy=.75
-	e.fog_enabled=true; e.fog_light_color=Color("cac5b0"); e.fog_density=.00110; e.fog_aerial_perspective=.5
+	e.fog_sky_affect=.14; e.fog_enabled=true; e.fog_light_color=Color("cac5b0"); e.fog_density=.00110; e.fog_aerial_perspective=.12
 	light=DirectionalLight3D.new(); light.light_color=Color("fff1d8"); light.light_energy=1.3; light.shadow_enabled=true; light.directional_shadow_max_distance=190.; light.rotation_degrees=Vector3(-48,-36,0); add_child(light)
 	_update_environment()
 
 func _update_environment() -> void:
 	var sun=sin((hour-6.)/24.*TAU)
 	var daylight=clampf(sun*1.65+.08,.07,1.)
-	light.rotation_degrees=Vector3(-maxf(8.,sun*74.),hour*13.0-145.,0.)
-	light.light_energy=.09+daylight*.85
+	light.rotation_degrees=Vector3(-maxf(8.,sun*54.),hour*13.0-167.,0.)
+	light.light_energy=.09+daylight*.59
 	var sunset=1.-clampf(absf(hour-18.)/2.5,0.,1.) if hour>12. else 1.-clampf(absf(hour-6.)/2.5,0.,1.)
-	light.light_color=Color("fff0d8").lerp(Color("ffbd79"),sunset*.65)
-	env.environment.ambient_light_energy=.12+daylight*.41
-	env.environment.ambient_light_color=Color("5a7baf").lerp(Color("cbd8da"),daylight)
-	sky_mat.sky_top_color=Color("101b36").lerp(Color("649bc3"),daylight)
-	sky_mat.sky_horizon_color=Color("35485e").lerp(Color("e7d6b8"),daylight).lerp(Color("edab76"),sunset*.3)
-	env.environment.fog_light_color=Color("283b52").lerp(Color("d6c6af"),daylight)
+	light.light_color=Color("ffdbac").lerp(Color("ffbd79"),sunset*.65)
+	env.environment.ambient_light_energy=.17+daylight*.52
+	env.environment.ambient_light_color=Color("5a7baf").lerp(Color("bac9eb"),daylight)
+	sky_mat.energy_multiplier=.085+daylight*1.03
+	env.environment.fog_light_color=Color("283b52").lerp(Color("ebc8a9"),daylight)
 
 func _create_player() -> void:
 	player=CharacterBody3D.new(); player.name="Player"; player.position=Vector3(18,.2,44); player.collision_layer=2; player.collision_mask=1|4; player.floor_snap_length=.5; add_child(player)
 	player_collision=CollisionShape3D.new(); var capsule=CapsuleShape3D.new(); capsule.height=1.85; capsule.radius=.35; player_collision.shape=capsule; player_collision.position.y=.93; player.add_child(player_collision)
-	player_model=V.person(player,Color("426563"),Color("414b53"),Color("ad7956"),true,true)
+	player_model=V.person(player,Color("20495b"),Color("414b53"),Color("ad7956"),true,true)
 
 func _create_camera() -> void:
-	camera=Camera3D.new(); camera.name="ThirdPersonCamera"; camera.fov=66.; camera.near=.13; camera.far=1150.; add_child(camera); camera.current=true
+	camera=Camera3D.new(); camera.name="ThirdPersonCamera"; camera.fov=57.; camera.near=.13; camera.far=1150.; add_child(camera); camera.current=true
 	camera.position=player.position+Vector3(0,4.1,7.5); camera.look_at(player.position+Vector3(0,1.25,0))
 	headlight=SpotLight3D.new(); headlight.light_color=Color("fff0cc"); headlight.light_energy=2.4; headlight.spot_range=44.; headlight.spot_angle=34.; headlight.shadow_enabled=false; headlight.visible=false; add_child(headlight)
 
@@ -136,7 +140,7 @@ func _spawn_car(kind: String, pos: Vector3, angle: float, color: Color, is_npc: 
 	return car
 
 func _create_vehicles() -> void:
-	_spawn_car("SUV",Vector3(12.6,.05,39.),0.,Color("b12d22"))
+	_spawn_car("SUV",Vector3(14.0,.05,36.46),0.,Color("882020"))
 	_spawn_car("Auto Rickshaw",Vector3(10.7,.05,70.),0.,Color("d4ac39"))
 	_spawn_car("Scooter",Vector3(-10.6,.05,-41.),PI,Color("a94a39"))
 	_spawn_car("Sedan",Vector3(-58.,.05,11.1),PI/2.,Color("486271"))
@@ -144,6 +148,9 @@ func _create_vehicles() -> void:
 	_spawn_car("Hatchback",Vector3(90.,.05,10.7),PI/2.,Color("c9aca0"))
 	for i in range(12): _spawn_traffic(player.position)
 	for i in range(12): _spawn_pedestrian(player.position)
+	_spawn_car("Auto Rickshaw",Vector3(13.3,.07,19.5),.14,Color("e0ae29"))
+	_spawn_car("Sedan",Vector3(-13.6,.07,26.),PI,Color("425265"))
+	_spawn_car("Scooter",Vector3(14.4,.07,30.),.39,Color("cf4722"))
 	for z in [23.,31.,52.,61.]:
 		var root=Node3D.new(); add_child(root); root.position=Vector3(17.1,.15,z)
 		var body=V.person(root,vehicle_colors[int(z)%8],Color("2f3542"),Color("af7754"),z>40,false)
@@ -277,10 +284,10 @@ func _physics_process(dt: float) -> void:
 func _process(dt: float) -> void:
 	if not ready_game: return
 	if not paused and not map_open:
-		var focus=player.position+Vector3(0,1.25,0) if current_car==null else current_car.position+Vector3(0,1.15,0)
+		var focus=player.position+Vector3(0,1.073,0) if current_car==null else current_car.position+Vector3(0,1.15,0)
 		if current_car!=null:
 			camera_yaw=lerp_angle(camera_yaw,current_car.rotation.y,dt*(1.5 if absf(current_car.speed)>2. else .15))
-		var dist=4.55 if current_car==null else (7.1 if current_car.length<5. else 12.)
+		var dist=4.12 if current_car==null else (7.1 if current_car.length<5. else 12.)
 		if camera_far: dist*=1.65
 		var desired=focus+Vector3(0,sin(camera_pitch)*dist,cos(camera_pitch)*dist).rotated(Vector3.UP,camera_yaw)
 		var query=PhysicsRayQueryParameters3D.create(focus,desired,1)
@@ -318,7 +325,7 @@ func _interact() -> void:
 	elif nearest_car!=null:
 		current_car=nearest_car; current_car.driver=true; current_car.traffic=false
 		player_model.visible=false; player_collision.set_deferred("disabled",true)
-		camera_yaw=current_car.rotation.y; camera_pitch=.30
+		camera_yaw=current_car.rotation.y; camera_pitch=.20
 		message("Driving "+current_car.vehicle_type+" — keep left.",3.0)
 	else: message("Move closer to a parked vehicle.",2.0)
 
@@ -335,10 +342,11 @@ func _input(event: InputEvent) -> void:
 		KEY_ESCAPE:
 			if map_open: _toggle_map()
 			else:
-				paused=not paused
+				ui_layer.visible=true; paused=not paused
 				pause_panel.visible=paused
 				Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
 		KEY_M: _toggle_map()
+		KEY_V: ui_layer.visible=not ui_layer.visible
 		KEY_F1:
 			show_controls=not show_controls
 			control_panel.visible=show_controls
@@ -425,12 +433,12 @@ func _load_progress() -> void:
 	if cfg.load("user://progress.cfg")==OK:
 		cash=int(cfg.get_value("player","cash",0)); completed=int(cfg.get_value("player","completed",0))
 
-func _style(bg: Color=Color("192725e8"),border: Color=Color("5a746ddd")) -> StyleBoxFlat:
+func _style(bg: Color=Color("192725e8"),border: Color=Color("ffffff18")) -> StyleBoxFlat:
 	var style=StyleBoxFlat.new(); style.bg_color=bg; style.border_color=border; style.set_border_width_all(1); style.set_corner_radius_all(8)
 	style.content_margin_left=13; style.content_margin_right=13; style.content_margin_top=9; style.content_margin_bottom=9
 	return style
 
-func _panel(parent: Node, pos: Vector2, dims: Vector2, bg: Color=Color("172321e6")) -> PanelContainer:
+func _panel(parent: Node, pos: Vector2, dims: Vector2, bg: Color=Color("101820b0")) -> PanelContainer:
 	var p=PanelContainer.new(); p.position=pos; p.custom_minimum_size=dims; p.size=dims; p.add_theme_stylebox_override("panel",_style(bg)); p.mouse_filter=Control.MOUSE_FILTER_IGNORE; parent.add_child(p); return p
 
 func _vbox(parent: Node, gap: int=3) -> VBoxContainer:
@@ -444,27 +452,28 @@ func _label(parent: Node, title: String, font_size: int, color: Color=Color("f2e
 func _make_hud() -> void:
 	ui_layer=CanvasLayer.new(); add_child(ui_layer)
 	var root=Control.new(); root.name="HUD"; root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); root.mouse_filter=Control.MOUSE_FILTER_IGNORE; ui_layer.add_child(root)
-	var title_p=_panel(root,Vector2(16,16),Vector2(285,89)); var titlebox=_vbox(title_p,2)
+	var title_p=_panel(root,Vector2(16,16),Vector2(285,76)); var titlebox=_vbox(title_p,2)
 	_label(titlebox,"LUDHIANA  /  CITY ROADS",21,Color("f4d697"))
 	district_label=_label(titlebox,"Old Ludhiana",18)
-	_label(titlebox,"PUNJAB  •  FREE ROAM",12,Color("a2b5a7"))
+
 	var wallet=_panel(root,Vector2(1053,16),Vector2(211,89)); var wb=_vbox(wallet,2)
 	money_label=_label(wb,"Rs. 0",26,Color("b8d8a0")); time_label=_label(wb,"08:48  •  0 jobs",16,Color("f4e5c7"))
 	var job_p=_panel(root,Vector2(363,16),Vector2(550,67)); var jb=_vbox(job_p,2)
+	job_card=job_p
 	job_title=_label(jb,"FREE ROAM",18,Color("eac98a"),true)
 	job_text=_label(jb,"Press 1, 2 or 3 to take a driving job.",15,Color("eee5cb"),true)
-	var mp=_panel(root,Vector2(16,457),Vector2(247,247),Color("101b1bfa")); minimap=MapView.new(); minimap.custom_minimum_size=Vector2(223,223); minimap.setup(city,false); mp.add_child(minimap)
-	var sp=_panel(root,Vector2(1024,582),Vector2(240,122)); var sb=_vbox(sp,2)
+	var mp=_panel(root,Vector2(16,505),Vector2(197,197),Color("101b1bfa")); minimap=MapView.new(); minimap.custom_minimum_size=Vector2(171,171); minimap.setup(city,false); mp.add_child(minimap)
+	var sp=_panel(root,Vector2(1024,582),Vector2(240,90)); var sb=_vbox(sp,2)
 	type_label=_label(sb,"ON FOOT",17,Color("f3d398")); speed_label=_label(sb,"0 km/h",34,Color("fff7e6"))
-	_label(sb,"C camera   •   R recover",13,Color("b5c1b6"))
-	var ip=_panel(root,Vector2(360,600),Vector2(562,52),Color("1a2d27f5")); var ib=_vbox(ip,0)
+
+	var ip=_panel(root,Vector2(360,600),Vector2(562,52),Color("101820ab")); var ib=_vbox(ip,0)
 	interaction_label=_label(ib,"Walk to a vehicle  •  E to enter",20,Color("fff1c7"),true)
-	var np=_panel(root,Vector2(360,658),Vector2(562,45),Color("152326dd")); notice_label=_label(np,"Welcome to Punjab.",15,Color("f0e0b7"),true); notice_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var np=_panel(root,Vector2(360,658),Vector2(562,45),Color("10182088")); notice_label=_label(np,"Welcome to Punjab.",15,Color("f0e0b7"),true); notice_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	if OS.has_feature("web") and DisplayServer.is_touchscreen_available():
-		mp.position.y=300
+		mp.position.y=331
 		sp.position.y=422
-		ip.position.y=535
-		np.position.y=592
+		ip.position.y=551
+		np.position.y=607
 		np.position.x=252
 		ip.position.x=252
 	control_panel=_panel(root,Vector2(16,118),Vector2(265,272)); var cb=_vbox(control_panel,5)
@@ -493,7 +502,7 @@ func _make_hud() -> void:
 	_update_hud()
 
 func _toggle_map() -> void:
-	map_open=not map_open; map_panel.visible=map_open
+	ui_layer.visible=true; map_open=not map_open; map_panel.visible=map_open
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if map_open or paused else Input.MOUSE_MODE_CAPTURED
 	_update_hud()
 
@@ -501,6 +510,7 @@ func _update_hud() -> void:
 	var focus=player.position if current_car==null else current_car.position
 	var heading=player.rotation.y if current_car==null else current_car.rotation.y
 	district_label.text=city.district(city.get_cell(focus))
+	job_card.visible=job_index>=0 or show_controls
 	money_label.text="Rs. %d"%cash; time_label.text="%s  •  %d jobs"%[_clock(),completed]
 	if job_index>=0:
 		job_title.text=jobs[job_index].name.to_upper()
@@ -514,6 +524,7 @@ func _update_hud() -> void:
 	else:
 		type_label.text="ON FOOT"; speed_label.text="%d km/h"%int(Vector2(player.velocity.x,player.velocity.z).length()*3.6)
 		interaction_label.text="E  Enter "+nearest_car.vehicle_type if nearest_car!=null else "Walk to a parked vehicle  ·  E to enter"
+	notice_label.get_parent().visible=notice_time>0. or show_controls
 	notice_label.text=notice if notice_time>0. else "%.1f km travelled  ·  %d districts discovered"%[travel_distance/1000.,discovered.size()]
 	var points: Array[Vector3]=[]
 	for v in vehicles:

@@ -99,7 +99,24 @@ static func person(parent:Node3D, shirt:Color, trousers:Color, skin:Color, turba
 	var root=Node3D.new();parent.add_child(root)
 	var hair=Color("201a17")
 	var trim=shirt.darkened(.32)
-	shell(root,[[.87,.172,-.126,.121],[1.03,.162,-.107,.12],[1.29,.207,-.145,.117],[1.4,.223,-.124,.11],[1.475,.09,-.074,.073]],shirt,.86,.82)
+	var torso=shell(root,[[.87,.172,-.126,.121],[1.03,.162,-.107,.12],[1.29,.207,-.145,.117],[1.4,.223,-.124,.11],[1.475,.09,-.074,.073]],shirt,.86,.82)
+	if detail:
+		var cloth=ShaderMaterial.new()
+		cloth.shader=Shader.new()
+		cloth.shader.code="""
+shader_type spatial;
+varying vec3 loc;
+void vertex(){loc=VERTEX;}
+void fragment(){
+ vec2 uv=vec2(loc.x+loc.z*.18,loc.y+sin(loc.x*33.)*.004);
+ vec2 q=abs(fract(uv*10.)-.5);
+ vec2 stripes=1.-smoothstep(vec2(.092),vec2(.131),q);
+ vec2 stitch=1.-smoothstep(vec2(.009),vec2(.025),abs(q-.235));
+ ALBEDO=mix(vec3(.018,.062,.095),vec3(.075,.2,.222),dot(stripes,vec2(.5)))+vec3(.21,.173,.1)*max(stitch.x,stitch.y);
+ ROUGHNESS=.94;
+}
+"""
+		torso.material_override=cloth
 	sphere(root,Vector3(0,.9,0),Vector3(.366,.226,.267),trousers)
 	sphere(root,Vector3(0,1.5,0),Vector3(.145,.2,.143),skin)
 	sphere(root,Vector3(0,1.455,0),Vector3(.237,.073,.2),trim)
@@ -118,7 +135,8 @@ static func person(parent:Node3D, shirt:Color, trousers:Color, skin:Color, turba
 		sphere(shin,Vector3(0,-.416,-.055),Vector3(.15,.126,.283),hair)
 		sphere(shin,Vector3(0,-.457,-.055),Vector3(.151,.047,.284),Color("ded5bf"))
 		var arm=Node3D.new();arm.name="LeftArm" if s<0 else "RightArm";root.add_child(arm);arm.position=Vector3(.224*s,1.386,0)
-		sphere(arm,Vector3(s*.024,-.122,.005),Vector3(.144,.362,.165),shirt)
+		var sleeve=sphere(arm,Vector3(s*.024,-.122,.005),Vector3(.144,.362,.165),shirt)
+		if detail: sleeve.material_override=torso.material_override
 		sphere(arm,Vector3(s*.043,-.305,0),Vector3(.127,.139,.133),trim)
 		sphere(arm,Vector3(s*.05,-.428,-.04),Vector3(.099,.289,.106),skin).rotation.x=.31
 		sphere(arm,Vector3(s*.05,-.587,-.095),Vector3(.083,.141,.111),skin)
@@ -129,6 +147,8 @@ static func person(parent:Node3D, shirt:Color, trousers:Color, skin:Color, turba
 			box(root,Vector3(s*.05,1.679,-.108),Vector3(.051,.009,.012),hair)
 	sphere(root,Vector3(0,1.627,-.115),Vector3(.038,.056,.044),skin)
 	if detail:
+		for side in [-1,1]:
+			box(root,Vector3(.107*side,.913,.134),Vector3(.091,.011,.012),Color("a49071"))
 		var strap=box(root,Vector3(0,1.224,.124),Vector3(.052,.579,.025),Color("573926"));strap.rotation.z=-.6
 		var pack=shell(root,[[.904,.125,-.046,.05],[.94,.147,-.057,.059],[1.09,.141,-.052,.05],[1.125,.12,-.045,.044]],Color("744523"))
 		pack.position=Vector3(-.079,0,.16)

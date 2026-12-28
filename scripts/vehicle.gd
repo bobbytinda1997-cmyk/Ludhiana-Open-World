@@ -115,7 +115,11 @@ func _build_model() -> void:
 	var belt=1.04 if suv else .925
 	var end=.91 if suv or vehicle_type=="Hatchback" else .62
 	var chrome=Color("b3bfc5")
-	var tint=Color("193447")
+	V.mat(paint,.23).metallic=.29
+	V.mat(paint,.21).metallic=.29
+	V.mat(chrome).metallic=.59
+	var tint=Color("0c202f")
+	V.mat(tint,.13).metallic=.57
 	V.shell(model,[[.24,w*.86,-l*.95,l*.96],[.36,w*.99,-l,l],[.52,w,-l,l],[belt-.14,w,-l*.985,l*.997],[belt,w*.96,-l*.91,l*.96],[belt+.026,w*.89,-l*.62,l*.8]],paint,.23,.22)
 	V.shell(model,[[belt,w*.943,-l*.59,l*end],[h-.12,w*.818,-l*.27,l*(end-.117)],[h-.054,w*.777,-l*.218,l*(end-.16)]],tint,.13,.25)
 	V.shell(model,[[h-.101,w*.838,-l*.275,l*(end-.11)],[h-.034,w*.805,-l*.245,l*(end-.13)],[h,w*.706,-l*.16,l*(end-.19)]],paint,.21,.28)
