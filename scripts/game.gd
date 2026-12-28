@@ -1,0 +1,531 @@
+extends Node3D
+const V=preload("res://scripts/visual.gd")
+const City=preload("res://scripts/city.gd")
+const Vehicle=preload("res://scripts/vehicle.gd")
+const MapView=preload("res://scripts/map_view.gd")
+var city: Node3D
+var player: CharacterBody3D
+var player_model: Node3D
+var player_collision: CollisionShape3D
+var camera: Camera3D
+var camera_yaw: float=0.
+var camera_pitch: float=.26
+var camera_far: bool=false
+var current_car: CharacterBody3D
+var nearest_car: CharacterBody3D
+var traffic_rng=RandomNumberGenerator.new()
+var vehicles: Array[CharacterBody3D]=[]
+var pedestrians: Array[Dictionary]=[]
+var vehicle_colors=[Color("f0e7d5"),Color("a54836"),Color("3a5663"),Color("b7bfc1"),Color("656a4d"),Color("294d50"),Color("be8f55"),Color("5d4146"),Color("ded8cd")]
+var vehicle_types=["Hatchback","Sedan","SUV","Auto Rickshaw","Scooter","City Bus","Goods Truck","Tractor"]
+var light: DirectionalLight3D
+var env: WorldEnvironment
+var sky_mat: ProceduralSkyMaterial
+var hour: float=8.8
+var travel_distance: float=0.
+var last_pos=Vector3.ZERO
+var animation_phase: float=0.
+var cash: int=0
+var completed: int=0
+var discovered: Dictionary={}
+var jobs: Array[Dictionary]=[
+	{"name":"Clock Tower Courier","pickup":Vector3(24,0,-52),"drop":Vector3(-250,0,748),"reward":850,"detail":"Collect a parcel in the old city, then deliver it to Model Town."},
+	{"name":"Factory Supply Run","pickup":Vector3(500,0,20),"drop":Vector3(1019,0,500),"reward":1300,"detail":"Pick up supplies on the main road and deliver them to the industrial district."},
+	{"name":"Airport Express","pickup":Vector3(-250,0,510),"drop":Vector3(1740,0,1250),"reward":1800,"detail":"Collect a passenger at Model Town and drive to Sahnewal airfield."}
+]
+var job_index: int=-1
+var job_stage: int=0
+var target=Vector3.ZERO
+var mission_marker: Node3D
+var notice: String=""
+var notice_time: float=0.
+var spawn_timer: float=0.
+var hud_timer: float=0.
+var environment_timer: float=0.
+var paused: bool=false
+var map_open: bool=false
+var show_controls: bool=true
+var ready_game: bool=false
+var ui_layer: CanvasLayer
+var district_label: Label
+var money_label: Label
+var time_label: Label
+var job_title: Label
+var job_text: Label
+var speed_label: Label
+var type_label: Label
+var interaction_label: Label
+var notice_label: Label
+var control_panel: PanelContainer
+var minimap: Control
+var fullmap: Control
+var map_panel: PanelContainer
+var pause_panel: PanelContainer
+var horn: AudioStreamPlayer
+var headlights_on: bool=true
+var headlight: SpotLight3D
+
+func _ready() -> void:
+	traffic_rng.seed=128561
+	_load_progress()
+	_set_environment()
+	city=City.new(); city.name="CityStreaming"; add_child(city)
+	city.start(Vector3(18,.15,45))
+	_create_player()
+	_create_camera()
+	_create_vehicles()
+	_make_marker()
+	_make_hud()
+	_make_horn()
+	last_pos=player.position
+	ready_game=true
+	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+	message("Welcome to Ludhiana. Explore on foot or enter the parked SUV.",9.)
+	# Headless CI can exercise movement, streaming and missions without a display.
+	if "--smoke-test" in OS.get_cmdline_user_args(): _smoke_test.call_deferred()
+
+func _set_environment() -> void:
+	env=WorldEnvironment.new(); add_child(env)
+	var e=Environment.new(); env.environment=e
+	e.background_mode=Environment.BG_SKY
+	sky_mat=ProceduralSkyMaterial.new(); sky_mat.sky_top_color=Color("5f9fc6"); sky_mat.sky_horizon_color=Color("d8b99a"); sky_mat.ground_bottom_color=Color("78846a"); sky_mat.ground_horizon_color=Color("d6c9ae")
+	var s=Sky.new(); s.sky_material=sky_mat; e.sky=s
+	e.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR; e.ambient_light_color=Color("c5d6db"); e.ambient_light_energy=.75
+	e.fog_enabled=true; e.fog_light_color=Color("cac5b0"); e.fog_density=.00110; e.fog_aerial_perspective=.5
+	light=DirectionalLight3D.new(); light.light_color=Color("fff1d8"); light.light_energy=1.3; light.shadow_enabled=true; light.directional_shadow_max_distance=190.; light.rotation_degrees=Vector3(-48,-36,0); add_child(light)
+	_update_environment()
+
+func _update_environment() -> void:
+	var sun=sin((hour-6.)/24.*TAU)
+	var daylight=clampf(sun*1.65+.08,.07,1.)
+	light.rotation_degrees=Vector3(-maxf(8.,sun*74.),hour*13.0-145.,0.)
+	light.light_energy=.12+daylight*1.28
+	var sunset=1.-clampf(absf(hour-18.)/2.5,0.,1.) if hour>12. else 1.-clampf(absf(hour-6.)/2.5,0.,1.)
+	light.light_color=Color("fff0d8").lerp(Color("ffbd79"),sunset*.65)
+	env.environment.ambient_light_energy=.13+daylight*.60
+	env.environment.ambient_light_color=Color("5a7baf").lerp(Color("cbd8da"),daylight)
+	sky_mat.sky_top_color=Color("101b36").lerp(Color("649bc3"),daylight)
+	sky_mat.sky_horizon_color=Color("35485e").lerp(Color("ddd0b5"),daylight).lerp(Color("edab76"),sunset*.3)
+	env.environment.fog_light_color=Color("283b52").lerp(Color("bcbcae"),daylight)
+
+func _create_player() -> void:
+	player=CharacterBody3D.new(); player.name="Player"; player.position=Vector3(18,.2,44); player.collision_layer=2; player.collision_mask=1|4; player.floor_snap_length=.5; add_child(player)
+	player_collision=CollisionShape3D.new(); var capsule=CapsuleShape3D.new(); capsule.height=1.85; capsule.radius=.35; player_collision.shape=capsule; player_collision.position.y=.93; player.add_child(player_collision)
+	player_model=V.person(player,Color("426563"),Color("414b53"),Color("ad7956"),true,true)
+
+func _create_camera() -> void:
+	camera=Camera3D.new(); camera.name="ThirdPersonCamera"; camera.fov=66.; camera.near=.13; camera.far=1150.; add_child(camera); camera.current=true
+	camera.position=player.position+Vector3(0,4.1,7.5); camera.look_at(player.position+Vector3(0,1.25,0))
+	headlight=SpotLight3D.new(); headlight.light_color=Color("fff0cc"); headlight.light_energy=2.4; headlight.spot_range=44.; headlight.spot_angle=34.; headlight.shadow_enabled=false; headlight.visible=false; add_child(headlight)
+
+func _spawn_car(kind: String, pos: Vector3, angle: float, color: Color, is_npc: bool=false) -> CharacterBody3D:
+	var car=Vehicle.new(); car.name=kind.replace(" ","")+str(vehicles.size()); car.position=pos; car.rotation.y=angle; add_child(car)
+	car.create(kind,color,is_npc); car.city_limit=City.LIMIT-.6; vehicles.append(car)
+	return car
+
+func _create_vehicles() -> void:
+	_spawn_car("SUV",Vector3(10.6,.05,43.),0.,Color("b3b7ae"))
+	_spawn_car("Auto Rickshaw",Vector3(10.7,.05,70.),0.,Color("d4ac39"))
+	_spawn_car("Scooter",Vector3(-10.6,.05,-41.),PI,Color("a94a39"))
+	_spawn_car("Sedan",Vector3(-58.,.05,11.1),PI/2.,Color("486271"))
+	_spawn_car("Goods Truck",Vector3(76.,.05,-10.7),-PI/2.,Color("a86b3d"))
+	_spawn_car("Hatchback",Vector3(90.,.05,10.7),PI/2.,Color("c9aca0"))
+	for i in range(12): _spawn_traffic(player.position)
+	for i in range(12): _spawn_pedestrian(player.position)
+
+func _spawn_traffic(pos: Vector3) -> void:
+	var axis=traffic_rng.randi_range(0,1); var direction=1 if traffic_rng.randf()<.5 else -1
+	var cell=city.get_cell(pos)
+	var road_i=(cell.x if axis==0 else cell.y)+traffic_rng.randi_range(-1,1)
+	var road=road_i*City.CELL
+	var lateral=city.road_width(road_i)*.25
+	var along=(pos.z if axis==0 else pos.x)+traffic_rng.randf_range(100.,280.)*(1 if traffic_rng.randf()<.5 else -1)
+	var p=Vector3(road+direction*lateral,.07,along) if axis==0 else Vector3(along,.07,road-direction*lateral)
+	if absf(p.x)>City.LIMIT-100 or absf(p.z)>City.LIMIT-100: return
+	if p.distance_to(pos)<60.: return
+	for car in vehicles:
+		if car.position.distance_to(p)<13.: return
+	var kinds=["Hatchback","Sedan","SUV","Auto Rickshaw","Scooter","City Bus","Goods Truck","Tractor"]
+	var k: String=kinds[traffic_rng.randi_range(0,kinds.size()-1)]
+	var angle=(0. if direction<0 else PI) if axis==0 else (-PI/2. if direction>0 else PI/2.)
+	var car=_spawn_car(k,p,angle,vehicle_colors[traffic_rng.randi_range(0,vehicle_colors.size()-1)],true)
+	car.npc_speed=traffic_rng.randf_range(8.,15.); car.path_axis=axis; car.npc_dir=direction; car.lane_pos=road; car.speed=car.npc_speed
+
+func _spawn_pedestrian(pos: Vector3) -> void:
+	var cell=city.get_cell(pos); var axis=traffic_rng.randi_range(0,1); var side=-1 if traffic_rng.randf()<.5 else 1
+	var i=(cell.x if axis==0 else cell.y)+traffic_rng.randi_range(-1,1)
+	var along=(cell.y if axis==0 else cell.x)*City.CELL+traffic_rng.randf_range(-108.,108.)
+	if absf(fmod(along+125.,250.)-125.)<22: along+=40.
+	var off=city.road_width(i)*.5+2.5
+	var p=Vector3(i*City.CELL+off*side,.16,along) if axis==0 else Vector3(along,.16,i*City.CELL+off*side)
+	if p.distance_to(pos)>480. or p.distance_to(pos)<10.: return
+	var root=Node3D.new(); root.position=p; add_child(root)
+	var cols=[Color("a36b49"),Color("795a91"),Color("d6c093"),Color("437b72"),Color("626f85"),Color("b64e4f")]
+	var body=V.person(root,cols[traffic_rng.randi_range(0,cols.size()-1)],Color("4b5050"),Color("ab7859"),traffic_rng.randf()<.3,false)
+	var direction=Vector3(0,0,side) if axis==0 else Vector3(side,0,0)
+	pedestrians.append({"node":root,"body":body,"direction":direction,"origin":p,"phase":traffic_rng.randf_range(0.,6.),"speed":traffic_rng.randf_range(1.1,1.8)})
+
+func _update_npcs(dt: float, focus: Vector3) -> void:
+	for v in vehicles.duplicate():
+		if not is_instance_valid(v): vehicles.erase(v); continue
+		if v.traffic and v.position.distance_to(focus)>420.:
+			vehicles.erase(v); v.queue_free(); continue
+		if v.traffic and v.position.distance_to(focus)<120.:
+			# Traffic follows the left lane and slows when another car blocks it.
+			var close=false
+			var f=-v.transform.basis.z
+			for other in vehicles:
+				if v==other: continue
+				var gap=other.position-v.position
+				if gap.length()<8. and gap.normalized().dot(f)>.88: close=true; break
+			if close:
+				v.speed=move_toward(v.speed,0.,dt*22.)
+				continue
+		v.tick(dt)
+	for ped in pedestrians.duplicate():
+		var p=ped.node
+		if p.position.distance_to(focus)>340.:
+			pedestrians.erase(ped); p.queue_free(); continue
+		p.position+=ped.direction*ped.speed*dt
+		if p.position.distance_to(ped.origin)>33.: ped.direction=-ped.direction
+		p.rotation.y=atan2(-ped.direction.x,-ped.direction.z)
+		ped.phase+=dt*7.
+		V.animate_person(ped.body,ped.phase,true,.63)
+	spawn_timer-=dt
+	if spawn_timer<=0.:
+		spawn_timer=1.25
+		var count=0
+		for v in vehicles:
+			if v.traffic: count+=1
+		if count<21: _spawn_traffic(focus); _spawn_traffic(focus)
+		if pedestrians.size()<20: _spawn_pedestrian(focus); _spawn_pedestrian(focus)
+		# Generate a parked civilian vehicle when exploring a distant district.
+		var parked=0
+		for v in vehicles:
+			if not v.traffic and v.position.distance_to(focus)<160.: parked+=1
+		if parked<2:
+			var cell=city.get_cell(focus)
+			var pos=Vector3(cell.x*City.CELL+city.road_width(cell.x)*.5-2.6,.06,cell.y*City.CELL+traffic_rng.randf_range(33.,104.))
+			var free=true
+			for v in vehicles:
+				if v.position.distance_to(pos)<10.: free=false; break
+			if free and pos.distance_to(focus)>10.: _spawn_car(vehicle_types[traffic_rng.randi_range(0,vehicle_types.size()-1)],pos,0.,vehicle_colors[traffic_rng.randi_range(0,vehicle_colors.size()-1)])
+
+func _physics_process(dt: float) -> void:
+	if not ready_game or paused or map_open: return
+	var focus=player.position if current_car==null else current_car.position
+	city.stream_update(focus)
+	if current_car==null:
+		var move=Vector2.ZERO
+		move.x=(1. if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT) else 0.)-(1. if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT) else 0.)
+		move.y=(1. if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN) else 0.)-(1. if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP) else 0.)
+		var direction=Vector3(move.x,0,move.y).rotated(Vector3.UP,camera_yaw).normalized()
+		var running=Input.is_physical_key_pressed(KEY_SHIFT)
+		var speed=7.7 if running else 4.0
+		player.velocity.x=move_toward(player.velocity.x,direction.x*speed,dt*24.)
+		player.velocity.z=move_toward(player.velocity.z,direction.z*speed,dt*24.)
+		if player.is_on_floor():
+			player.velocity.y=-.8
+			if Input.is_physical_key_pressed(KEY_SPACE): player.velocity.y=5.2
+		else: player.velocity.y-=dt*19.5
+		player.move_and_slide()
+		if move.length()>.1:
+			player.rotation.y=lerp_angle(player.rotation.y,atan2(-direction.x,-direction.z),dt*12.)
+		animation_phase+=dt*(13. if running else 9.)
+		V.animate_person(player_model,animation_phase,move.length()>.1,.95 if running else .67)
+		player.position.x=clampf(player.position.x,-City.LIMIT,City.LIMIT)
+		player.position.z=clampf(player.position.z,-City.LIMIT,City.LIMIT)
+	else:
+		player.position=current_car.position
+	_update_npcs(dt,focus)
+	if current_car!=null: focus=current_car.position
+	else: focus=player.position
+	travel_distance+=minf(focus.distance_to(last_pos),20.); last_pos=focus
+	var district=city.district(city.get_cell(focus))
+	if not discovered.has(district):
+		discovered[district]=true
+		if discovered.size()>1: message("District discovered: "+district,3.8)
+	_find_nearest_car(focus)
+	_check_job(focus)
+	hour=fposmod(hour+dt*.017,24.)
+	environment_timer+=dt
+	if environment_timer>1.0: environment_timer=0.; _update_environment()
+	if notice_time>0: notice_time-=dt
+	hud_timer+=dt
+	if hud_timer>.10: hud_timer=0.; _update_hud()
+
+func _process(dt: float) -> void:
+	if not ready_game: return
+	if not paused and not map_open:
+		var focus=player.position+Vector3(0,1.25,0) if current_car==null else current_car.position+Vector3(0,1.15,0)
+		if current_car!=null:
+			camera_yaw=lerp_angle(camera_yaw,current_car.rotation.y,dt*(1.5 if absf(current_car.speed)>2. else .15))
+		var dist=6.3 if current_car==null else (8.6 if current_car.length<5. else 12.)
+		if camera_far: dist*=1.65
+		var desired=focus+Vector3(0,sin(camera_pitch)*dist,cos(camera_pitch)*dist).rotated(Vector3.UP,camera_yaw)
+		var query=PhysicsRayQueryParameters3D.create(focus,desired,1)
+		var result=get_world_3d().direct_space_state.intersect_ray(query)
+		if not result.is_empty(): desired=result.position+(focus-result.position).normalized()*.34
+		camera.position=camera.position.lerp(desired,1.-exp(-dt*10.))
+		camera.look_at(focus,Vector3.UP)
+		headlight.visible=headlights_on and current_car!=null and (hour<7. or hour>17.5)
+		if current_car!=null:
+			headlight.global_position=current_car.global_position-current_car.global_transform.basis.z*current_car.length*.5+Vector3(0,.82,0)
+			headlight.rotation=Vector3(-.08,current_car.rotation.y,0)
+		if is_instance_valid(mission_marker) and mission_marker.visible:
+			mission_marker.rotation.y+=dt*.6
+
+func _find_nearest_car(focus: Vector3) -> void:
+	nearest_car=null
+	if current_car!=null: return
+	var best=9.0
+	for car in vehicles:
+		if car.driver or (car.traffic and absf(car.speed)>1.0): continue
+		var d=focus.distance_to(car.position)
+		if d<best: nearest_car=car; best=d
+
+func _interact() -> void:
+	if current_car!=null:
+		if absf(current_car.speed)>3.:
+			message("Stop the vehicle before getting out.",2.2); return
+		var car=current_car
+		var side=car.transform.basis.x.normalized()* (car.width*.5+1.1)
+		player.position=car.position+side+Vector3(0,.2,0)
+		player.rotation.y=car.rotation.y
+		current_car.driver=false; current_car.traffic=false; current_car=null
+		player_model.visible=true; player_collision.set_deferred("disabled",false)
+		player.velocity=Vector3.ZERO; message("On foot",1.2)
+	elif nearest_car!=null:
+		current_car=nearest_car; current_car.driver=true; current_car.traffic=false
+		player_model.visible=false; player_collision.set_deferred("disabled",true)
+		camera_yaw=current_car.rotation.y; camera_pitch=.30
+		message("Driving "+current_car.vehicle_type+" — keep left.",3.0)
+	else: message("Move closer to a parked vehicle.",2.0)
+
+func _input(event: InputEvent) -> void:
+	if not ready_game: return
+	if event is InputEventMouseMotion and not paused and not map_open and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
+		camera_yaw-=event.relative.x*.003
+		camera_pitch=clampf(camera_pitch-event.relative.y*.0027,.06,.9)
+	if not event is InputEventKey or not event.pressed or event.echo: return
+	match event.physical_keycode:
+		KEY_ESCAPE:
+			if map_open: _toggle_map()
+			else:
+				paused=not paused
+				pause_panel.visible=paused
+				Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if paused else Input.MOUSE_MODE_CAPTURED
+		KEY_M: _toggle_map()
+		KEY_F1:
+			show_controls=not show_controls
+			control_panel.visible=show_controls
+		KEY_E:
+			if not paused and not map_open: _interact()
+		KEY_C: camera_far=not camera_far
+		KEY_H:
+			if current_car!=null: horn.play()
+		KEY_L: headlights_on=not headlights_on
+		KEY_T:
+			hour=fposmod(hour+4.,24.); _update_environment(); _update_hud()
+		KEY_R:
+			if not paused and not map_open: _recover()
+		KEY_1:
+			if not paused and not map_open: _select_job(0)
+		KEY_2:
+			if not paused and not map_open: _select_job(1)
+		KEY_3:
+			if not paused and not map_open: _select_job(2)
+		KEY_X:
+			if job_index>=0: job_index=-1; mission_marker.visible=false; message("Job cancelled. Explore freely.",3.0)
+
+func _recover() -> void:
+	var body: Node3D=current_car if current_car!=null else player
+	var p=body.position; var cell=city.get_cell(p)
+	if absf(p.x-cell.x*City.CELL)<absf(p.z-cell.y*City.CELL):
+		p.x=cell.x*City.CELL+city.road_width(cell.x)*.25
+	else: p.z=cell.y*City.CELL-city.road_width(cell.y)*.25
+	p.y=.3; body.position=p
+	if current_car!=null: current_car.speed=0.
+	else: player.velocity=Vector3.ZERO
+	message("Returned to nearest road.",2.0)
+
+func _make_marker() -> void:
+	mission_marker=Node3D.new(); mission_marker.name="JobMarker"; add_child(mission_marker)
+	var disc=V.cylinder(mission_marker,Vector3(0,.09,0),Vector3(4.9,.07,4.9),Color("f5c75d")); disc.material_override=V.mat(Color("f9c962"),.9,1.0)
+	var pole=V.cylinder(mission_marker,Vector3(0,4.,0),Vector3(.09,8.,.09),Color("deb34e")); pole.material_override=V.mat(Color("eac66a"),.5,.65)
+	var top=V.sphere(mission_marker,Vector3(0,8.3,0),Vector3(.77,.77,.77),Color("ffeab1")); top.material_override=V.mat(Color("f9d575"),.6,1.3)
+	mission_marker.visible=false
+
+func _select_job(index: int) -> void:
+	job_index=index; job_stage=0; target=jobs[index].pickup
+	mission_marker.position=target; mission_marker.visible=true
+	message("Job accepted: "+jobs[index].name,3.0)
+	_update_hud()
+
+func _check_job(focus: Vector3) -> void:
+	if job_index<0: return
+	if Vector2(focus.x-target.x,focus.z-target.z).length()>17.: return
+	if job_stage==0:
+		if current_car==null:
+			if notice_time<=0: message("Bring a vehicle to pick up the job.",2.6)
+			return
+		job_stage=1; target=jobs[job_index].drop; mission_marker.position=target; message("Pickup complete. Follow the map to the destination.",4.)
+	else:
+		if current_car==null: return
+		var earned: int=jobs[job_index].reward; cash+=earned; completed+=1
+		message("Job complete! +₹%d  |  Total jobs: %d"%[earned,completed],6.0)
+		job_index=-1; mission_marker.visible=false; _save_progress()
+
+func message(s: String, duration: float=3.) -> void:
+	notice=s; notice_time=duration
+
+func _clock() -> String:
+	var minutes=int(hour*60.)
+	return "%02d:%02d"%[minutes/60,minutes%60]
+
+func _make_horn() -> void:
+	# Original, synthetic short vehicle horn; no soundtrack or third-party music.
+	horn=AudioStreamPlayer.new(); add_child(horn)
+	var wav=AudioStreamWAV.new(); wav.format=AudioStreamWAV.FORMAT_16_BITS; wav.mix_rate=22050; wav.stereo=false
+	var samples=PackedByteArray(); samples.resize(22050/3*2)
+	for i in range(samples.size()/2):
+		var t=float(i)/22050.; var fade=minf(t*40.,1.)*minf((.333-t)*40.,1.)
+		var wave_sample=(sin(TAU*315.*t)+.48*sin(TAU*425.*t))*.30*fade
+		var v=int(clampf(wave_sample,-1.,1.)*32767.)
+		samples.encode_s16(i*2,v)
+	wav.data=samples; horn.stream=wav; horn.volume_db=-8.
+
+func _save_progress() -> void:
+	var cfg=ConfigFile.new(); cfg.set_value("player","cash",cash); cfg.set_value("player","completed",completed); cfg.save("user://progress.cfg")
+func _load_progress() -> void:
+	var cfg=ConfigFile.new()
+	if cfg.load("user://progress.cfg")==OK:
+		cash=int(cfg.get_value("player","cash",0)); completed=int(cfg.get_value("player","completed",0))
+
+func _style(bg: Color=Color("192725e8"),border: Color=Color("5a746ddd")) -> StyleBoxFlat:
+	var style=StyleBoxFlat.new(); style.bg_color=bg; style.border_color=border; style.set_border_width_all(1); style.set_corner_radius_all(8)
+	style.content_margin_left=13; style.content_margin_right=13; style.content_margin_top=9; style.content_margin_bottom=9
+	return style
+
+func _panel(parent: Node, pos: Vector2, dims: Vector2, bg: Color=Color("172321e6")) -> PanelContainer:
+	var p=PanelContainer.new(); p.position=pos; p.custom_minimum_size=dims; p.size=dims; p.add_theme_stylebox_override("panel",_style(bg)); p.mouse_filter=Control.MOUSE_FILTER_IGNORE; parent.add_child(p); return p
+
+func _vbox(parent: Node, gap: int=3) -> VBoxContainer:
+	var b=VBoxContainer.new(); b.add_theme_constant_override("separation",gap); b.mouse_filter=Control.MOUSE_FILTER_IGNORE; parent.add_child(b); return b
+
+func _label(parent: Node, title: String, font_size: int, color: Color=Color("f2eee0"), centered: bool=false) -> Label:
+	var lbl=Label.new(); lbl.text=title; lbl.add_theme_font_size_override("font_size",font_size); lbl.add_theme_color_override("font_color",color); lbl.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	if centered: lbl.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	parent.add_child(lbl); return lbl
+
+func _make_hud() -> void:
+	ui_layer=CanvasLayer.new(); add_child(ui_layer)
+	var root=Control.new(); root.name="HUD"; root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); root.mouse_filter=Control.MOUSE_FILTER_IGNORE; ui_layer.add_child(root)
+	var title_p=_panel(root,Vector2(16,16),Vector2(285,89)); var titlebox=_vbox(title_p,2)
+	_label(titlebox,"LUDHIANA  /  CITY ROADS",21,Color("f4d697"))
+	district_label=_label(titlebox,"Old Ludhiana",18)
+	_label(titlebox,"PUNJAB  •  FREE ROAM",12,Color("a2b5a7"))
+	var wallet=_panel(root,Vector2(1053,16),Vector2(211,89)); var wb=_vbox(wallet,2)
+	money_label=_label(wb,"₹0",26,Color("b8d8a0")); time_label=_label(wb,"08:48  •  0 jobs",16,Color("f4e5c7"))
+	var job_p=_panel(root,Vector2(363,16),Vector2(550,67)); var jb=_vbox(job_p,2)
+	job_title=_label(jb,"FREE ROAM",18,Color("eac98a"),true)
+	job_text=_label(jb,"Press 1, 2 or 3 to take a driving job.",15,Color("eee5cb"),true)
+	var mp=_panel(root,Vector2(16,457),Vector2(247,247),Color("101b1bfa")); minimap=MapView.new(); minimap.custom_minimum_size=Vector2(223,223); minimap.setup(city,false); mp.add_child(minimap)
+	var sp=_panel(root,Vector2(1024,582),Vector2(240,122)); var sb=_vbox(sp,2)
+	type_label=_label(sb,"ON FOOT",17,Color("f3d398")); speed_label=_label(sb,"0 km/h",34,Color("fff7e6"))
+	_label(sb,"C camera   •   R recover",13,Color("b5c1b6"))
+	var ip=_panel(root,Vector2(360,600),Vector2(562,52),Color("1a2d27f5")); var ib=_vbox(ip,0)
+	interaction_label=_label(ib,"Walk to a vehicle  •  E to enter",20,Color("fff1c7"),true)
+	var np=_panel(root,Vector2(360,658),Vector2(562,45),Color("152326dd")); notice_label=_label(np,"Welcome to Punjab.",15,Color("f0e0b7"),true); notice_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	control_panel=_panel(root,Vector2(16,118),Vector2(265,272)); var cb=_vbox(control_panel,5)
+	_label(cb,"CONTROLS",15,Color("e9c88a"))
+	_label(cb,"WASD / arrows   Move or drive",14)
+	_label(cb,"Mouse              Look around",14)
+	_label(cb,"Shift / Space     Sprint / jump",14)
+	_label(cb,"Space               Vehicle brake",14)
+	_label(cb,"E                      Enter / exit",14)
+	_label(cb,"M / C                Map / camera",14)
+	_label(cb,"1 / 2 / 3            Driving jobs",14)
+	_label(cb,"H/T/L/R   Horn / time / lights / recover",14)
+	_label(cb,"F1                    Hide controls",14,Color("b9c8b9"))
+	map_panel=_panel(root,Vector2(312,18),Vector2(656,684),Color("142826fa")); var mb=_vbox(map_panel,5)
+	_label(mb,"LUDHIANA     /     CITY MAP",24,Color("f5d396"),true)
+	fullmap=MapView.new(); fullmap.setup(city,true); fullmap.custom_minimum_size=Vector2(628,592); mb.add_child(fullmap)
+	_label(mb,"M / ESC  ·  Return to game       Yellow  ·  Job location",13,Color("e2d4b4"),true)
+	map_panel.visible=false
+	pause_panel=_panel(root,Vector2(390,194),Vector2(500,332),Color("152725fa")); var pb=_vbox(pause_panel,10)
+	_label(pb,"CITY ROADS",35,Color("f0cd8d"),true)
+	_label(pb,"GAME PAUSED",18,Color("9fb9a7"),true)
+	_label(pb,"ESC  Resume      M  World map",19,Color("f2eee0"),true)
+	_label(pb,"1  Clock Tower Courier  ·  ₹850\n2  Factory Supply Run  ·  ₹1,300\n3  Airport Express  ·  ₹1,800",17,Color("e5d6ac"),true)
+	_label(pb,"Open-world prototype  •  Original game\nProgress saves after completed jobs.",14,Color("a6b9ab"),true)
+	pause_panel.visible=false
+	_update_hud()
+
+func _toggle_map() -> void:
+	map_open=not map_open; map_panel.visible=map_open
+	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE if map_open or paused else Input.MOUSE_MODE_CAPTURED
+	_update_hud()
+
+func _update_hud() -> void:
+	var focus=player.position if current_car==null else current_car.position
+	var heading=player.rotation.y if current_car==null else current_car.rotation.y
+	district_label.text=city.district(city.get_cell(focus))
+	money_label.text="₹%d"%cash; time_label.text="%s  •  %d jobs"%[_clock(),completed]
+	if job_index>=0:
+		job_title.text=jobs[job_index].name.to_upper()
+		var d=Vector2(target.x-focus.x,target.z-focus.z).length()
+		job_text.text=("Pickup" if job_stage==0 else "Deliver")+"  •  %s  •  ₹%d reward"%["%.1f km"%(d/1000.) if d>=1000. else "%d m"%int(d),jobs[job_index].reward]
+	else:
+		job_title.text="FREE ROAM"; job_text.text="1 Courier  ·  2 Factory Supplies  ·  3 Airport Express"
+	if current_car!=null:
+		type_label.text=current_car.vehicle_type.to_upper(); speed_label.text="%d km/h"%int(absf(current_car.speed)*3.6)
+		interaction_label.text="E Exit   •   Space Brake   •   H Horn"
+	else:
+		type_label.text="ON FOOT"; speed_label.text="%d km/h"%int(Vector2(player.velocity.x,player.velocity.z).length()*3.6)
+		interaction_label.text="E  Enter "+nearest_car.vehicle_type if nearest_car!=null else "Walk to a parked vehicle  ·  E to enter"
+	notice_label.text=notice if notice_time>0. else "%.1f km travelled  ·  %d districts discovered"%[travel_distance/1000.,discovered.size()]
+	var points: Array[Vector3]=[]
+	for v in vehicles:
+		if v.position.distance_to(focus)<400.: points.append(v.position)
+	for m in [minimap,fullmap]:
+		m.player_pos=focus; m.player_heading=heading; m.target=target; m.target_active=job_index>=0; m.car_points=points; m.queue_redraw()
+
+func _smoke_test() -> void:
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	assert(city.loaded.size()>=9,"City failed to generate")
+	assert(vehicles.size()>=6,"Starter vehicles missing")
+	_find_nearest_car(player.position)
+	assert(nearest_car!=null,"Could not find starter car")
+	_interact()
+	assert(current_car!=null,"Vehicle entry failed")
+	assert(not player_model.visible,"Player should be hidden while driving")
+	var before=current_car.position
+	current_car.speed=7.0
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	assert(current_car.position.distance_to(before)>.02,"Vehicle movement failed")
+	_select_job(0)
+	current_car.position=jobs[0].pickup
+	_check_job(current_car.position)
+	assert(job_stage==1,"Pickup trigger failed")
+	current_car.position=jobs[0].drop
+	# Verify drop state without persisting a test reward.
+	var previous_cash=cash; var previous_completed=completed
+	_check_job(current_car.position)
+	assert(job_index==-1 and cash>previous_cash,"Delivery trigger failed")
+	cash=previous_cash; completed=previous_completed; _save_progress()
+	current_car.speed=0.; _interact()
+	assert(current_car==null and player_model.visible,"Vehicle exit failed")
+	city.request_chunks(Vector3(1740,0,1250))
+	while not city.queue.is_empty(): city.stream_update(Vector3(1740,0,1250))
+	assert(city.loaded.has(Vector2i(7,5)),"Map streaming failed")
+	# Exercise all vehicle models, then clean test additions.
+	for type in vehicle_types:
+		var car=_spawn_car(type,Vector3(1740,.05,1250),0.,Color("af8058"))
+		assert(car.model.get_child_count()>0,"Missing vehicle geometry")
+		vehicles.erase(car); car.queue_free()
+	_toggle_map(); assert(map_open,"Map toggle failed"); _toggle_map()
+	print("SMOKE TEST PASS: city chunks, vehicle entry/exit, 8 vehicle types, pickup/drop, map streaming and world map")
+	get_tree().quit(0)

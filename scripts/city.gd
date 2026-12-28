@@ -1,0 +1,361 @@
+extends Node3D
+const V = preload("res://scripts/visual.gd")
+const CELL: float = 250.0
+const LIMIT: float = 3000.0
+const LOAD_RADIUS: int = 2
+const ROAD = Color("343b3b")
+const CURB = Color("8d887d")
+const LINE = Color("d8d0b2")
+const GRASS = Color("667b4a")
+var loaded: Dictionary = {}
+var queue: Array[Vector2i] = []
+var last_cell = Vector2i(999,999)
+var batches: Dictionary = {}
+var building_body: StaticBody3D
+var tile: Node3D
+var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var facade = [Color("d5c3a4"),Color("bfa681"),Color("d3c4a8"),Color("9eafaa"),Color("c19477"),Color("a8a79b"),Color("ae9379"),Color("c5c7b4"),Color("ceb08e"),Color("d5d4c4")]
+var roofs = [Color("8f8879"),Color("977756"),Color("777c75"),Color("b2a48e"),Color("ad8a72")]
+var shop_colors = [Color("4d6460"),Color("a94e34"),Color("c4a34d"),Color("3a576a"),Color("823b3b"),Color("3b7358")]
+var shop_names = ["PUNJAB SWEETS","CYCLE WORKS","DHABA","GENERAL STORE","TEA HOUSE","TEXTILES","FRUIT MARKET","MOBILE REPAIR","LASSI CORNER","BAKERY","MOTOR PARTS","TAILOR"]
+var landmarks: Dictionary = {
+	"Clock Tower":Vector2(53,-53),
+	"Railway Junction":Vector2(530,-490),
+	"Model Town":Vector2(-380,775),
+	"Sarabha Nagar":Vector2(-1110,520),
+	"PAU Green Campus":Vector2(-1240,-270),
+	"Industrial Area":Vector2(1040,395),
+	"South City":Vector2(280,1370),
+	"Sahnewal Airfield":Vector2(1880,1370),
+	"Ferozepur Road":Vector2(-750,0),
+	"Ferozepur Flyover":Vector2(-500,0),
+	"Roadside Fuel Plaza":Vector2(250,-250),
+	"Punjab Farmland":Vector2(-2300,-1750)
+}
+
+func start(at: Vector3) -> void:
+	var ground = StaticBody3D.new(); ground.name="Terrain"; add_child(ground)
+	V.box(ground,Vector3(0,-.32,0),Vector3(LIMIT*2.+250.,.5,LIMIT*2.+250.),Color("899461"))
+	V.collision_box(ground,Vector3(0,-.36,0),Vector3(LIMIT*2.+250.,.64,LIMIT*2.+250.))
+	request_chunks(at)
+	# All immediate tiles first; other districts stream as the player travels.
+	for i in range(mini(9,queue.size())): _generate(queue.pop_front())
+
+func get_cell(p: Vector3) -> Vector2i:
+	return Vector2i(roundi(p.x/CELL),roundi(p.z/CELL))
+
+func district(cell: Vector2i) -> String:
+	var x=cell.x; var z=cell.y
+	if x>=7 and x<=9 and z>=4 and z<=6: return "Sahnewal Airfield"
+	if abs(x)>8 or abs(z)>8: return "Punjab Farmland"
+	if x>=3 and x<=7 and z>=-1 and z<=4: return "Industrial Area"
+	if x>=-6 and x<=-3 and z>=-3 and z<=0: return "PAU Green Campus"
+	if x>=-6 and x<=-3 and z>=1 and z<=4: return "Sarabha Nagar"
+	if z>=5 and abs(x)<7: return "South City"
+	if z>=2 and x>=-2 and x<=2: return "Model Town"
+	if x>=1 and x<=3 and z<=-1 and z>=-3: return "Railway Junction"
+	if z==0 and x<0: return "Ferozepur Road"
+	if abs(x)<=2 and abs(z)<=2: return "Old Ludhiana"
+	return "New Ludhiana"
+
+func road_width(index: int) -> float:
+	return 31.0 if index%4==0 else 19.5
+
+func request_chunks(p: Vector3) -> void:
+	var center=get_cell(p)
+	if center==last_cell: return
+	last_cell=center
+	queue.clear()
+	for old in loaded.keys():
+		if maxi(abs(old.x-center.x),abs(old.y-center.y))>LOAD_RADIUS+1:
+			loaded[old].queue_free(); loaded.erase(old)
+	for radius in range(LOAD_RADIUS+1):
+		for i in range(-radius,radius+1):
+			for j in range(-radius,radius+1):
+				if maxi(abs(i),abs(j))!=radius: continue
+				var c=center+Vector2i(i,j)
+				if abs(c.x)>12 or abs(c.y)>12 or loaded.has(c): continue
+				queue.append(c)
+
+func stream_update(p: Vector3) -> void:
+	request_chunks(p)
+	if not queue.is_empty(): _generate(queue.pop_front())
+
+func b(pos: Vector3, size: Vector3, col: Color, angle: float=0.0, mesh_type: String="box") -> void:
+	var key=mesh_type+str(col)
+	if not batches.has(key): batches[key]={"color":col,"mesh":mesh_type,"transforms":[]}
+	var basis=Basis(Vector3.UP,angle).scaled(size)
+	# Scale in local coordinates so orientation does not distort long boxes.
+	basis=Basis(Vector3.UP,angle)*Basis.from_scale(size)
+	batches[key]["transforms"].append(Transform3D(basis,pos))
+
+func solid(pos: Vector3, size: Vector3) -> void:
+	V.collision_box(building_body,pos,size)
+
+func flush() -> void:
+	for item in batches.values():
+		var mesh: Mesh = V.box_mesh
+		if item.mesh=="sphere": mesh=V.sphere_mesh
+		elif item.mesh=="cylinder": mesh=V.cyl_mesh
+		var mm=MultiMesh.new(); mm.transform_format=MultiMesh.TRANSFORM_3D; mm.mesh=mesh
+		mm.instance_count=item.transforms.size()
+		for i in range(mm.instance_count): mm.set_instance_transform(i,item.transforms[i])
+		var inst=MultiMeshInstance3D.new(); inst.multimesh=mm; inst.material_override=V.mat(item.color)
+		tile.add_child(inst)
+	batches.clear()
+
+func tree(pos: Vector3, size: float=1.0) -> void:
+	b(pos+Vector3(0,1.6*size,0),Vector3(.25,3.2,.25)*size,Color("77634d"),0.,"cylinder")
+	b(pos+Vector3(0,3.6*size,0),Vector3(3.35,2.85,3.35)*size,Color("446944"),0.,"sphere")
+	b(pos+Vector3(.8*size,3.2*size,.25*size),Vector3(2.2,2.2,2.1)*size,Color("567a44"),0.,"sphere")
+
+func lamp(pos: Vector3, side: float, axis: bool) -> void:
+	b(pos+Vector3(0,3.2,0),Vector3(.16,6.4,.16),Color("6e7774"))
+	if axis:
+		b(pos+Vector3(side*.8,6.3,0),Vector3(1.6,.12,.15),Color("6e7774"))
+		b(pos+Vector3(side*1.5,6.24,0),Vector3(.49,.16,.28),Color("eee6c9"))
+	else:
+		b(pos+Vector3(0,6.3,side*.8),Vector3(.15,.12,1.6),Color("6e7774"))
+		b(pos+Vector3(0,6.24,side*1.5),Vector3(.28,.16,.49),Color("eee6c9"))
+
+func build_roads(cell: Vector2i) -> void:
+	var wx=road_width(cell.x); var wz=road_width(cell.y)
+	b(Vector3(0,-.015,0),Vector3(wx,.10,CELL),ROAD)
+	b(Vector3(0,-.014,0),Vector3(CELL,.102,wz),ROAD)
+	for s in [-1,1]:
+		for k in [-1,1]:
+			var z=k*(CELL*.25+wz*.25)
+			var x=k*(CELL*.25+wx*.25)
+			b(Vector3(s*(wx/2.+2.15),.06,z),Vector3(4.3,.18,(CELL-wz)/2.),CURB)
+			b(Vector3(x,.06,s*(wz/2.+2.15)),Vector3((CELL-wx)/2.,.18,4.3),CURB)
+			b(Vector3(s*(wx/2.-.35),.052,z),Vector3(.14,.02,(CELL-wz)/2.),LINE)
+			b(Vector3(x,.053,s*(wz/2.-.35)),Vector3((CELL-wx)/2.,.02,.14),LINE)
+		for v in range(19,122,10):
+			b(Vector3(0,.055,s*v),Vector3(.16,.025,4.3),Color("dbb961"))
+			b(Vector3(s*v,.055,0),Vector3(4.3,.025,.16),Color("dbb961"))
+		if wx>25.:
+			for k in [-1,1]:
+				for v in range(22,123,13): b(Vector3(wx*.25*k,.06,s*v),Vector3(.12,.026,5.0),LINE)
+		if wz>25.:
+			for k in [-1,1]:
+				for v in range(22,123,13): b(Vector3(s*v,.06,wz*.25*k),Vector3(5.0,.026,.12),LINE)
+		# Zebra crossings on all four approaches.
+		for a in range(-4,5):
+			b(Vector3(a*wx/10.,.062,s*(wz/2.+3.0)),Vector3(.55,.027,2.7),LINE)
+			b(Vector3(s*(wx/2.+3.0),.063,a*wz/10.),Vector3(2.7,.027,.55),LINE)
+		for v in [-102.,-56.,56.,102.]:
+			lamp(Vector3(s*(wx/2.+3.6),.16,v),-s,true)
+			lamp(Vector3(v,.16,s*(wz/2.+3.6)),-s,false)
+
+func building(pos: Vector3, w: float, d: float, h: float, market: bool, front: int, big: bool=false) -> void:
+	var col: Color=facade[rng.randi_range(0,facade.size()-1)]
+	var roof: Color=roofs[rng.randi_range(0,roofs.size()-1)]
+	var dark=col.darkened(.19); var trim=col.lightened(.22); var base=Color("766b59")
+	b(pos+Vector3(0,h/2.,0),Vector3(w,h,d),col); solid(pos+Vector3(0,h/2.,0),Vector3(w,h,d))
+	b(pos+Vector3(0,h+.2,0),Vector3(w+.8,.43,d+.8),roof)
+	b(pos+Vector3(0,.35,0),Vector3(w+.15,.6,d+.15),dark)
+	# Rooftop parapet and water tank.
+	for s in [-1,1]:
+		b(pos+Vector3(s*(w/2.-.08),h+.62,0),Vector3(.28,.55,d),trim)
+		b(pos+Vector3(0,h+.62,s*(d/2.-.08)),Vector3(w,.55,.28),trim)
+	if rng.randf()<.46:
+		b(pos+Vector3(-w*.28,h+1.1,d*.24),Vector3(2.2,1.35,2.2),Color("293a39"),0.,"cylinder")
+	var floors=maxi(1,int(h/3.35))
+	var win=Color("466167")
+	for f in range(floors):
+		var y=1.85+f*3.28
+		if y+0.5>h: continue
+		if f>0:
+			b(pos+Vector3(0,y-1.2,-d*.502),Vector3(w+.1,.16,.24),trim)
+			b(pos+Vector3(0,y-1.2,d*.502),Vector3(w+.1,.16,.24),trim)
+		for side in [-1,1]:
+			for wi in range(maxi(2,int(w/5.))):
+				var off=lerpf(-w*.39,w*.39,float(wi)/maxf(1.,float(int(w/5.)-1)))
+				if f==0 and market: continue
+				b(pos+Vector3(off,y,side*(d/2.+.022)),Vector3(1.65,1.45,.045),trim)
+				b(pos+Vector3(off,y,side*(d/2.+.055)),Vector3(1.38,1.18,.065),win)
+				if f>0 and rng.randf()<.35: b(pos+Vector3(off,y-.85,side*(d/2.+.24)),Vector3(1.88,.15,.51),dark)
+			# Side facade rows.
+			for wi in range(maxi(2,int(d/7.))):
+				var off=lerpf(-d*.37,d*.37,float(wi)/maxf(1.,float(maxi(2,int(d/7.))-1)))
+				b(pos+Vector3(side*(w/2.+.045),y,off),Vector3(.065,1.25,1.42),win)
+	if market:
+		for s in [-1,1]:
+			if (s<0 and front!=0) or (s>0 and front!=1): continue
+			var z=s*(d/2.+.06)
+			var shop: Color=shop_colors[rng.randi_range(0,shop_colors.size()-1)]
+			b(pos+Vector3(0,1.2,z),Vector3(w*.8,2.4,.08),Color("353f3d"))
+			for i in [-1,0,1]: b(pos+Vector3(i*w*.23,1.05,z+s*.045),Vector3(w*.18,1.85,.055),Color("655e51"))
+			b(pos+Vector3(0,2.95,z+s*.51),Vector3(w+.2,.64,1.15),shop)
+			b(pos+Vector3(0,3.04,z+s*1.09),Vector3(w*.84,.43,.06),shop.darkened(.08))
+			if big: V.sign(tile,shop_names[rng.randi_range(0,shop_names.size()-1)],pos+Vector3(0,3.04,z+s*1.13),0.0 if s==1 else PI,.42)
+	else:
+		b(pos+Vector3(0,1.,d/2.+.05),Vector3(1.85,2.,.09),base)
+
+func warehouse(pos: Vector3,w: float,d: float) -> void:
+	var h=rng.randf_range(6.5,10.5)
+	b(pos+Vector3(0,h/2.,0),Vector3(w,h,d),Color("aaa89b")); solid(pos+Vector3(0,h/2.,0),Vector3(w,h,d))
+	b(pos+Vector3(0,h+.25,0),Vector3(w+1.,.5,d+1.),Color("626e6c"))
+	for s in [-1,1]:
+		for i in range(5): b(pos+Vector3(s*(w/2.+.045),h*.68,-d*.38+i*d*.19),Vector3(.09,1.35,3.2),Color("506266"))
+	for i in [-1,1]: b(pos+Vector3(i*w*.24,2.1,d/2.+.05),Vector3(w*.32,4.2,.1),Color("5c6662"))
+	b(pos+Vector3(0,4.9,d/2.+.1),Vector3(w*.76,.7,.12),Color("586d64"))
+	V.sign(tile,"PUNJAB INDUSTRIES",pos+Vector3(0,4.9,d/2.+.19),0.,.45)
+	if rng.randf()<.65:
+		b(pos+Vector3(w*.3,h+4.0,-d*.32),Vector3(1.6,8.,1.6),Color("767d76"),0.,"cylinder")
+		b(pos+Vector3(w*.3,h+7.8,-d*.32),Vector3(1.85,.5,1.85),Color("bf8c71"),0.,"cylinder")
+
+func field(pos: Vector3,w: float,d: float) -> void:
+	var col=Color("728747") if rng.randf()<.5 else Color("a9a25d")
+	b(pos+Vector3(0,.017,0),Vector3(w,.09,d),col)
+	for i in range(12): b(pos+Vector3(-w*.44+i*w*.08,.08,0),Vector3(w*.045,.1,d*.92),col.darkened(.13))
+	for s in [-1,1]:
+		if rng.randf()<.7: tree(pos+Vector3(s*w*.44,0,d*.44),rng.randf_range(.8,1.25))
+
+func clock_tower(pos: Vector3) -> void:
+	b(pos+Vector3(0,.02,0),Vector3(65,.15,62),Color("a4a292"))
+	for s in [-1,1]:
+		for t in [-1,1]:
+			tree(pos+Vector3(s*25.,0,t*22.),1.6)
+			b(pos+Vector3(s*20,0.4,t*12),Vector3(5,.62,1.3),Color("8a7664"))
+	var sandstone=Color("c9a171"); var pale=Color("e0c59a"); var bronze=Color("795b3e")
+	b(pos+Vector3(0,.8,0),Vector3(16,1.6,16),bronze); solid(pos+Vector3(0,.8,0),Vector3(16,1.6,16))
+	b(pos+Vector3(0,8.8,0),Vector3(9.9,15,9.9),sandstone); solid(pos+Vector3(0,8.8,0),Vector3(9.9,15,9.9))
+	for s in [-1,1]:
+		for t in [-1,1]: b(pos+Vector3(s*4.62,8.9,t*4.62),Vector3(.74,14.8,.74),pale)
+	for i in [7.,12.,16.3,20.]: b(pos+Vector3(0,i,0),Vector3(10.7,.5,10.7),pale)
+	b(pos+Vector3(0,18.05,0),Vector3(10.1,3.6,10.1),sandstone)
+	for a in range(4):
+		var rot=a*PI/2; var dir=Vector3(sin(rot),0,cos(rot)); var cp=pos+Vector3(0,18.25,0)+dir*5.11
+		var ring=V.cylinder(tile,cp,Vector3(3.42,.18,3.42),bronze); ring.rotation=Vector3(PI/2,rot,0)
+		var disk=V.cylinder(tile,cp+dir*.13,Vector3(3.0,.12,3.0),Color("f3ead1")); disk.rotation=Vector3(PI/2,rot,0)
+		V.sign(tile,"XII\n       \nVI",cp+dir*.24,rot,.38,Color("322d27"))
+		var hands=Node3D.new(); tile.add_child(hands); hands.position=cp+dir*.25; hands.rotation.y=rot
+		V.box(hands,Vector3(0,.42,0),Vector3(.10,.86,.08),Color("342d26")); V.box(hands,Vector3(.36,0,0),Vector3(.72,.10,.08),Color("342d26"))
+	b(pos+Vector3(0,21.,0),Vector3(8.6,1.4,8.6),bronze)
+	b(pos+Vector3(0,22.4,0),Vector3(6.4,1.4,6.4),sandstone)
+	b(pos+Vector3(0,23.7,0),Vector3(4.5,1.2,4.5),pale)
+	b(pos+Vector3(0,25.,0),Vector3(.6,2.0,.6),bronze)
+	V.sign(tile,"CLOCK TOWER",pos+Vector3(0,3,5.08),0.,.61)
+
+func make_station(pos: Vector3) -> void:
+	b(pos+Vector3(0,.025,0),Vector3(93,.12,80),Color("8d8b7e"))
+	b(pos+Vector3(0,5,0),Vector3(66,10,23),Color("d7bb95")); solid(pos+Vector3(0,5,0),Vector3(66,10,23))
+	b(pos+Vector3(0,10.3,0),Vector3(68,.6,25),Color("8c6b51"))
+	for i in range(9):
+		b(pos+Vector3(-27+i*6.75,5,11.65),Vector3(2.75,5.2,.17),Color("526362"))
+		b(pos+Vector3(-27+i*6.75,3.0,15.2),Vector3(.6,6.,.6),Color("b7a487"))
+	b(pos+Vector3(0,6.1,15.2),Vector3(66,.5,7.4),Color("6d817d"))
+	V.sign(tile,"LUDHIANA JUNCTION",pos+Vector3(0,8.3,11.76),0.,1.12)
+	for z in [-28.,-35.]:
+		for x in [-1.,1.]: b(pos+Vector3(0,.14,z+x*.8),Vector3(92,.12,.12),Color("4b4e4b"))
+		for x in range(-44,45,4): b(pos+Vector3(x,.06,z),Vector3(.2,.08,2.2),Color("63594b"))
+
+func airport(pos: Vector3) -> void:
+	b(pos+Vector3(0,.025,0),Vector3(238,.1,238),Color("8d9673"))
+	b(pos+Vector3(53,.08,0),Vector3(27,.1,245),Color("535b5b"))
+	for z in range(-114,114,20): b(pos+Vector3(53,.143,z),Vector3(.36,.025,10.),LINE)
+	b(pos+Vector3(-56,4.2,0),Vector3(61,8.4,35),Color("b6bfb8")); solid(pos+Vector3(-56,4.2,0),Vector3(61,8.4,35))
+	b(pos+Vector3(-56,8.5,0),Vector3(64,.5,37),Color("6f8181"))
+	b(pos+Vector3(-56,4.1,17.6),Vector3(56,3.2,.17),Color("3a6268"))
+	V.sign(tile,"SAHNEWAL AIRFIELD",pos+Vector3(-56,6.6,17.73),0.,.85)
+
+
+func _bridge_piece(pos: Vector3, dimensions: Vector3, angle: float, color: Color) -> void:
+	var mesh=V.box(tile,pos,dimensions,color)
+	mesh.rotation.z=angle
+	var col=V.collision_box(building_body,pos,dimensions)
+	col.rotation.z=angle
+
+func flyover() -> void:
+	# The deck and sloped approaches are solid driveable geometry, not decoration.
+	var deck_height=5.4
+	_bridge_piece(Vector3(0,deck_height,0),Vector3(74.,.48,11.4),0.,ROAD)
+	for s in [-1,1]:
+		var run=76.; var rise=deck_height-.30; var length2=sqrt(run*run+rise*rise)
+		var tilt=-s*atan2(rise,run)
+		var middle=Vector3(s*(37.+run*.5),(deck_height+.30)*.5,0)
+		_bridge_piece(middle,Vector3(length2,.48,11.4),tilt,ROAD)
+		for side in [-1,1]:
+			_bridge_piece(middle+Vector3(0,.55,side*5.6),Vector3(length2,.6,.24),tilt,Color("a4a99c"))
+		var road_mark=V.box(tile,middle+Vector3(0,.25,0),Vector3(length2,.025,.14),Color("d9bd75")); road_mark.rotation.z=tilt
+		for q in [17.,49.]:
+			b(Vector3(s*q,2.4,0),Vector3(1.9,4.8,2.8),Color("a6a89b"))
+	for side in [-1,1]: _bridge_piece(Vector3(0,deck_height+.55,side*5.6),Vector3(74.,.6,.24),0.,Color("a4a99c"))
+	b(Vector3(0,deck_height+.25,0),Vector3(74.,.025,.14),Color("d9bd75"))
+
+func fuel_plaza(pos: Vector3) -> void:
+	# An open gas station canopy and parking apron are walkable and drivable.
+	b(pos+Vector3(0,.02,0),Vector3(95,.12,86),Color("a8a99d"))
+	b(pos+Vector3(0,5.0,0),Vector3(43,.6,24),Color("e0c3a3"))
+	b(pos+Vector3(0,5.4,0),Vector3(44,.27,25),Color("a55536"))
+	for s in [-1,1]:
+		for t in [-1,1]:
+			var q=pos+Vector3(s*17.,2.5,t*8.8)
+			b(q,Vector3(.65,5.,.65),Color("c3b9a5")); solid(q,Vector3(.65,5.,.65))
+		for x in [-8.,8.]:
+			var q=pos+Vector3(x,0.98,s*5.)
+			b(q,Vector3(.85,1.9,.63),Color("35685f")); solid(q,Vector3(.85,1.9,.63)); b(q+Vector3(0,.30,.34),Vector3(.58,.47,.08),Color("ded9bc"))
+	V.sign(tile,"PUNJAB FUEL",pos+Vector3(0,5.10,12.15),0.,.62,Color("492f28"))
+	building(pos+Vector3(0,0,-25.),36,15,4.7,true,1,true)
+	for x in range(-36,37,6): b(pos+Vector3(x,.095,32),Vector3(.12,.025,10),LINE)
+
+func _generate(cell: Vector2i) -> void:
+	if loaded.has(cell): return
+	rng.seed=abs(cell.x*73856093+cell.y*19349663+389184)
+	tile=Node3D.new(); tile.name="District_%d_%d"%[cell.x,cell.y]; tile.position=Vector3(cell.x*CELL,0,cell.y*CELL); add_child(tile)
+	loaded[cell]=tile; batches.clear()
+	building_body=StaticBody3D.new(); building_body.name="BuildingsCollision"; tile.add_child(building_body)
+	var district_name=district(cell)
+	var wx=road_width(cell.x); var wz=road_width(cell.y)
+	var far=district_name=="Punjab Farmland"
+	if district_name=="Sahnewal Airfield":
+		if cell==Vector2i(8,5): airport(Vector3.ZERO)
+		else: field(Vector3.ZERO,236,236); build_roads(cell)
+		flush(); return
+	b(Vector3(0,-.085,0),Vector3(CELL,.13,CELL),Color("9c9a82") if not far else Color("87905d"))
+	build_roads(cell)
+	if cell==Vector2i(-2,0): flyover()
+	for sx in [-1,1]:
+		for sz in [-1,1]:
+			var center=Vector3(sx*(CELL/4.+wx/4.+2.0),0,sz*(CELL/4.+wz/4.+2.0))
+			var bw=(CELL-wx)/2.-9; var bd=(CELL-wz)/2.-9
+			if cell==Vector2i(0,0) and sx==1 and sz==-1:
+				clock_tower(Vector3(53,0,-53)); continue
+			if cell==Vector2i(1,-1) and sx==1 and sz==1:
+				fuel_plaza(center); continue
+			if cell==Vector2i(2,-2) and sx==1 and sz==1:
+				make_station(center); continue
+			if far:
+				field(center,bw-2.,bd-2.)
+				if rng.randf()<.12: building(center+Vector3(-28,0,-22),17,14,4.2,false,0)
+				continue
+			if district_name=="Industrial Area":
+				b(center+Vector3(0,.01,0),Vector3(bw,.06,bd),Color("a8a69a"))
+				for dx in [-1,1]: warehouse(center+Vector3(dx*bw*.25,0,0),bw*.43,bd*.72)
+				continue
+			if district_name=="PAU Green Campus":
+				b(center+Vector3(0,.016,0),Vector3(bw,.08,bd),GRASS)
+				for i in range(12): tree(center+Vector3(rng.randf_range(-bw*.45,bw*.45),0,rng.randf_range(-bd*.45,bd*.45)),rng.randf_range(.8,1.7))
+				if rng.randf()<.6: building(center,bw*.48,bd*.36,7.8,false,0)
+				continue
+			var residential=(district_name in ["Model Town","Sarabha Nagar","South City"])
+			b(center+Vector3(0,.01,0),Vector3(bw,.05,bd),Color("8d9874") if residential else Color("adab9b"))
+			var count=2 if residential else 3
+			for a in range(count):
+				for k in range(count):
+					var lot=Vector3(center.x-bw/2.+(a+.5)*bw/count,0,center.z-bd/2.+(k+.5)*bd/count)
+					var w=bw/count*rng.randf_range(.64,.89); var d=bd/count*rng.randf_range(.56,.86)
+					var h=rng.randf_range(5.,12.8) if residential else rng.randf_range(7.5,21.0)
+					if not residential and rng.randf()<.12: h=rng.randf_range(23.,33.)
+					var market=not residential and (k==0 if sz==1 else k==count-1)
+					building(lot,w,d,h,market,0 if sz==1 else 1,market and a==1)
+					if residential or rng.randf()<.2: tree(lot+Vector3(-w*.55,0,d*.5),rng.randf_range(.7,1.3))
+			# Roadside foliage and a district wayfinding board.
+			for i in range(3): tree(Vector3(center.x+(i-1)*bw*.34,0,sz*(wz/2.+5.8)),rng.randf_range(.75,1.10))
+	if cell.x%3==0 and cell.y%3==0:
+		var pos=Vector3(wx/2.+3.25,0,-wz/2.-15.)
+		b(pos+Vector3(0,1.65,0),Vector3(.12,3.3,.12),Color("68716f"))
+		b(pos+Vector3(0,3.1,0),Vector3(6.2,1.0,.18),Color("325e55"))
+		V.sign(tile,district_name.to_upper(),pos+Vector3(0,3.1,.12),0.,.37)
+	flush()
