@@ -1,0 +1,35 @@
+<style>
+#pad,#rotate{display:none}
+#status{background:#132821}
+#status-splash{display:none}
+#status-progress{accent-color:#efc274}
+#status:before{content:"LUDHIANA  /  CITY ROADS";font:700 4vw system-ui;color:#f3d399;letter-spacing:.06em}
+@media(pointer:coarse){
+#pad{display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+#pad section{position:fixed;display:flex;gap:6px}
+#pad button{border:1px solid #f5daa099;border-radius:15px;background:#112b26da;color:#fff2d1;font:600 clamp(12px,1.8vw,18px) system-ui;min-width:8vw;height:12vh;touch-action:none}
+#pad button:active{background:#ad6529}
+#pad section:first-child{left:2%;bottom:4%}
+#pad section:nth-child(2){right:2%;bottom:4%}
+#pad section:nth-child(3){top:17%;right:2%;flex-direction:column}
+#pad section:nth-child(3) button{height:9vh}
+@media(orientation:portrait){#rotate{display:grid;position:fixed;inset:0;place-items:center;background:#112b26;color:#ffebbf;font:600 5vw system-ui}}
+}
+</style>
+<div id="pad"><section><button data-code="KeyA">Left</button><button data-code="KeyD">Right</button></section>
+<section><button data-code="Space">Brake</button><button data-code="KeyS">Rev</button><button data-code="KeyW">Go</button></section>
+<section><button data-code="KeyE">Get in / out</button><button data-code="KeyM">Map</button><button data-code="Digit1">Courier</button><button data-code="KeyR">Reset</button></section></div>
+<div id="rotate">Rotate your phone to play</div>
+<script>
+(()=>{
+ const canvas=document.querySelector('#canvas'),held=new Map();
+ function key(code,pressed){canvas.dispatchEvent(new KeyboardEvent(pressed?'keydown':'keyup',{code,key:code==='Space'?' ':code.slice(-1).toLowerCase(),bubbles:true,cancelable:true}))}
+ function release(id){if(held.has(id)){key(held.get(id),false);held.delete(id)}}
+ for(const b of document.querySelectorAll('#pad button')){
+ b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);canvas.focus();held.set(e.pointerId,b.dataset.code);key(b.dataset.code,true)};
+ b.onlostpointercapture=b.onpointercancel=b.onpointerup=e=>release(e.pointerId);
+ }
+ window.addEventListener('blur',()=>[...held.keys()].forEach(release));
+ canvas.addEventListener('click',()=>{if(matchMedia('(pointer:fine)').matches && !document.pointerLockElement)canvas.requestPointerLock?.()});
+})();
+</script>

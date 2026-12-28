@@ -1,6 +1,14 @@
 # LUDHIANA: CITY ROADS — v0.1
 An original native 3D open-world prototype in Godot Engine. Explore a fictionalized, Ludhiana-inspired Punjab city and countryside with third-person walking, driving, traffic, pedestrians, day/night, and delivery jobs.
 
+## Browser play and Vercel hosting
+
+[Import this repository into Vercel](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fbobbytinda1997-cmyk%2FLudhiana-Open-World)
+
+To track updates to this repository, select it in Vercel's **Import Git Repository** screen. Keep the root directory at the repository root. The included vercel.json runs python3 build_web.py and publishes dist. The build downloads the official Godot 4.8 editor and single-threaded web template and verifies their hashes. For a local web build on Linux x86-64, run `python3 build_web.py` followed by `python3 -m http.server 8080 -d dist`.
+
+Use a WebGL 2 browser. Click the game to look around with your mouse. Press E to enter the SUV and 1 to start a courier job. On a phone, rotate to landscape and use the touch buttons. The web edition reduces view distance and disables shadows for performance. Game progress stays in this browser on this device.
+
 ## Play on Windows (no coding necessary)
 1. Extract this ZIP to a folder (do not run it from inside the ZIP).
 2. Install or download **Godot Engine 4.8** from https://godotengine.org/download/ . This is a free game engine. The standard version is sufficient; .NET is not required.

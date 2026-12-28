@@ -67,6 +67,12 @@ var headlight: SpotLight3D
 
 func _ready() -> void:
 	traffic_rng.seed=128561
+	if OS.has_feature("web"):
+		show_controls=false
+		V.sphere_mesh.radial_segments=10
+		V.sphere_mesh.rings=5
+		V.cyl_mesh.radial_segments=10
+		V.cyl_mesh.rings=1
 	_load_progress()
 	_set_environment()
 	city=City.new(); city.name="CityStreaming"; add_child(city)
@@ -76,10 +82,15 @@ func _ready() -> void:
 	_create_vehicles()
 	_make_marker()
 	_make_hud()
+	control_panel.visible=show_controls
+	if OS.has_feature("web"):
+		light.shadow_enabled=false
+		camera.far=335.0
+		env.environment.fog_density=.0055
 	_make_horn()
 	last_pos=player.position
 	ready_game=true
-	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
+	if not OS.has_feature("web"): Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 	message("Welcome to Ludhiana. Explore on foot or enter the parked SUV.",9.)
 	# Headless CI can exercise movement, streaming and missions without a display.
 	if "--smoke-test" in OS.get_cmdline_user_args(): _smoke_test.call_deferred()
@@ -304,7 +315,10 @@ func _interact() -> void:
 
 func _input(event: InputEvent) -> void:
 	if not ready_game: return
-	if event is InputEventMouseMotion and not paused and not map_open and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
+	if event is InputEventScreenDrag and not paused and not map_open:
+		camera_yaw-=event.relative.x*.005
+		camera_pitch=clampf(camera_pitch-event.relative.y*.003,.06,.9)
+	if event is InputEventMouseMotion and not paused and not map_open and (Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or (OS.has_feature("web") and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))):
 		camera_yaw-=event.relative.x*.003
 		camera_pitch=clampf(camera_pitch-event.relative.y*.0027,.06,.9)
 	if not event is InputEventKey or not event.pressed or event.echo: return
@@ -373,7 +387,7 @@ func _check_job(focus: Vector3) -> void:
 	else:
 		if current_car==null: return
 		var earned: int=jobs[job_index].reward; cash+=earned; completed+=1
-		message("Job complete! +₹%d  |  Total jobs: %d"%[earned,completed],6.0)
+		message("Job complete! +Rs. %d  |  Total jobs: %d"%[earned,completed],6.0)
 		job_index=-1; mission_marker.visible=false; _save_progress()
 
 func message(s: String, duration: float=3.) -> void:
@@ -426,7 +440,7 @@ func _make_hud() -> void:
 	district_label=_label(titlebox,"Old Ludhiana",18)
 	_label(titlebox,"PUNJAB  •  FREE ROAM",12,Color("a2b5a7"))
 	var wallet=_panel(root,Vector2(1053,16),Vector2(211,89)); var wb=_vbox(wallet,2)
-	money_label=_label(wb,"₹0",26,Color("b8d8a0")); time_label=_label(wb,"08:48  •  0 jobs",16,Color("f4e5c7"))
+	money_label=_label(wb,"Rs. 0",26,Color("b8d8a0")); time_label=_label(wb,"08:48  •  0 jobs",16,Color("f4e5c7"))
 	var job_p=_panel(root,Vector2(363,16),Vector2(550,67)); var jb=_vbox(job_p,2)
 	job_title=_label(jb,"FREE ROAM",18,Color("eac98a"),true)
 	job_text=_label(jb,"Press 1, 2 or 3 to take a driving job.",15,Color("eee5cb"),true)
@@ -437,6 +451,13 @@ func _make_hud() -> void:
 	var ip=_panel(root,Vector2(360,600),Vector2(562,52),Color("1a2d27f5")); var ib=_vbox(ip,0)
 	interaction_label=_label(ib,"Walk to a vehicle  •  E to enter",20,Color("fff1c7"),true)
 	var np=_panel(root,Vector2(360,658),Vector2(562,45),Color("152326dd")); notice_label=_label(np,"Welcome to Punjab.",15,Color("f0e0b7"),true); notice_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	if OS.has_feature("web") and DisplayServer.is_touchscreen_available():
+		mp.position.y=300
+		sp.position.y=404
+		ip.position.y=535
+		np.position.y=592
+		np.position.x=252
+		ip.position.x=252
 	control_panel=_panel(root,Vector2(16,118),Vector2(265,272)); var cb=_vbox(control_panel,5)
 	_label(cb,"CONTROLS",15,Color("e9c88a"))
 	_label(cb,"WASD / arrows   Move or drive",14)
@@ -457,7 +478,7 @@ func _make_hud() -> void:
 	_label(pb,"CITY ROADS",35,Color("f0cd8d"),true)
 	_label(pb,"GAME PAUSED",18,Color("9fb9a7"),true)
 	_label(pb,"ESC  Resume      M  World map",19,Color("f2eee0"),true)
-	_label(pb,"1  Clock Tower Courier  ·  ₹850\n2  Factory Supply Run  ·  ₹1,300\n3  Airport Express  ·  ₹1,800",17,Color("e5d6ac"),true)
+	_label(pb,"1  Clock Tower Courier  ·  Rs. 850\n2  Factory Supply Run  ·  Rs. 1,300\n3  Airport Express  ·  Rs. 1,800",17,Color("e5d6ac"),true)
 	_label(pb,"Open-world prototype  •  Original game\nProgress saves after completed jobs.",14,Color("a6b9ab"),true)
 	pause_panel.visible=false
 	_update_hud()
@@ -471,11 +492,11 @@ func _update_hud() -> void:
 	var focus=player.position if current_car==null else current_car.position
 	var heading=player.rotation.y if current_car==null else current_car.rotation.y
 	district_label.text=city.district(city.get_cell(focus))
-	money_label.text="₹%d"%cash; time_label.text="%s  •  %d jobs"%[_clock(),completed]
+	money_label.text="Rs. %d"%cash; time_label.text="%s  •  %d jobs"%[_clock(),completed]
 	if job_index>=0:
 		job_title.text=jobs[job_index].name.to_upper()
 		var d=Vector2(target.x-focus.x,target.z-focus.z).length()
-		job_text.text=("Pickup" if job_stage==0 else "Deliver")+"  •  %s  •  ₹%d reward"%["%.1f km"%(d/1000.) if d>=1000. else "%d m"%int(d),jobs[job_index].reward]
+		job_text.text=("Pickup" if job_stage==0 else "Deliver")+"  •  %s  •  Rs. %d reward"%["%.1f km"%(d/1000.) if d>=1000. else "%d m"%int(d),jobs[job_index].reward]
 	else:
 		job_title.text="FREE ROAM"; job_text.text="1 Courier  ·  2 Factory Supplies  ·  3 Airport Express"
 	if current_car!=null:

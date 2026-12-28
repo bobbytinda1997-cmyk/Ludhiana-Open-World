@@ -2,7 +2,7 @@ extends Node3D
 const V = preload("res://scripts/visual.gd")
 const CELL: float = 250.0
 const LIMIT: float = 3000.0
-const LOAD_RADIUS: int = 2
+var LOAD_RADIUS: int = 1 if OS.has_feature("web") else 2
 const ROAD = Color("343b3b")
 const CURB = Color("8d887d")
 const LINE = Color("d8d0b2")

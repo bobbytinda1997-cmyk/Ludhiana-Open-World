@@ -82,4 +82,4 @@ func _draw() -> void:
 		draw_colored_polygon(points,Color("f4f9eb"))
 		draw_polyline(PackedVector2Array([points[0],points[1],points[2],points[3],points[0]]),Color("203332"),1.1,true)
 	draw_rect(area,Color("c7b98c"),false,1.)
-	draw_string(ThemeDB.fallback_font,origin+Vector2(9,19),"N ↑",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("fff7e4"))
+	draw_string(ThemeDB.fallback_font,origin+Vector2(9,19),"N",HORIZONTAL_ALIGNMENT_LEFT,-1,14,Color("fff7e4"))

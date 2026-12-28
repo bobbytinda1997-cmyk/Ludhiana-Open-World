@@ -1,0 +1,9 @@
+{
+  "framework": null,
+  "buildCommand": "python3 build_web.py",
+  "outputDirectory": "dist",
+  "headers": [
+    {"source": "/index.wasm", "headers": [{"key": "Content-Type", "value": "application/wasm"}]},
+    {"source": "/(.*)", "headers": [{"key": "X-Content-Type-Options", "value": "nosniff"}]}
+  ]
+}
