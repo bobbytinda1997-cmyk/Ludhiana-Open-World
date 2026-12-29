@@ -26,6 +26,10 @@ var city_limit: float = 2640.0
 var beacons=[]
 var impact=0.0
 var activated: bool = false
+var lateral=0.
+var steering_angle=0.
+var suspension=0.
+var impact_cooldown=0.
 var brake_on: bool = false
 
 func create(kind: String, col: Color, is_traffic: bool = false) -> void:
@@ -169,15 +173,7 @@ func tick(dt: float) -> void:
 	if driver:
 		var gas=(1.0 if Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP) else 0.0) - (1.0 if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN) else 0.0)
 		var turn=(1.0 if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT) else 0.0) - (1.0 if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT) else 0.0)
-		throttle=gas
-		steer_input=move_toward(steer_input,turn,dt*(5.1 if turn!=0 else 7.4))
-		turn=steer_input
-		brake_on=Input.is_physical_key_pressed(KEY_SPACE)
-		if absf(gas)>.1: speed=move_toward(speed,gas*max_speed if gas>0. else -max_speed*.33,dt*acceleration*(1.5 if speed*gas<0. else 1.0))
-		else: speed=move_toward(speed,0.,dt*3.8)
-		if brake_on: speed=move_toward(speed,0.,dt*34.)
-		if absf(speed)>.4:
-			rotation.y += turn*dt*steer*signf(speed)*clampf(absf(speed)/4.,.28,1.)*clampf(1.1-absf(speed)*.016,.43,1.)
+		drive_input(dt,gas,turn,Input.is_physical_key_pressed(KEY_SPACE))
 	elif traffic:
 		speed=move_toward(speed,speed_goal,dt*(10. if brake_on else 4.))
 	else:
@@ -185,15 +181,26 @@ func tick(dt: float) -> void:
 	for lamp_node in rear_lights:
 		lamp_node.material_override=V.mat(Color("db1511"),.28,2.5 if brake_on or (driver and throttle<0.) else .09)
 	var forward=-global_transform.basis.z.normalized()
+	var falling=velocity.y
 	velocity=forward*speed
-	velocity.y=-2.3
+	if driver:velocity+=transform.basis.x*lateral
+	velocity.y=-1.2 if is_on_floor() else maxf(-36.,falling-dt*20.)
+	impact_cooldown=maxf(0.,impact_cooldown-dt)
 	move_and_slide()
 	if get_slide_collision_count()>0:
 		for i in range(get_slide_collision_count()):
 			var cl=get_slide_collision(i)
 			if absf(cl.get_normal().y)<.5:
-				impact=absf(speed)
-				speed *= .28
+				var normal=cl.get_normal()
+				var incoming=forward*speed+transform.basis.x*lateral
+				var strike=maxf(0.,-incoming.dot(normal))
+				var rebound=incoming+normal*strike*1.12
+				if impact_cooldown<=0. and strike>2.:
+					impact=strike
+					impact_cooldown=.4
+					suspension=clampf(strike*.004,0.,.075)
+				speed=rebound.dot(forward)*.93
+				lateral=clampf(rebound.dot(transform.basis.x),-6.,6.)
 				if traffic: speed=-.7
 				break
 	wheel_spin=fmod(wheel_spin-speed*dt/maxf(wheel_radius,.1),TAU)
@@ -203,7 +210,7 @@ func tick(dt: float) -> void:
 		if tail_mesh:tail_mesh.material_override=V.mat(Color("e00c09"),.19,2.4 if driver and (brake_on or throttle<0) else .27)
 	for i in wheel_nodes.size():
 		var wheel=wheel_nodes[i]
-		wheel.basis=Basis(Vector3.UP,steer_input*.38 if driver and wheel.position.z<0. else 0.)*Basis(Vector3.RIGHT,wheel_spin-(PI*.5 if coupe_body else 0.))
+		wheel.basis=Basis(Vector3.UP,steering_angle if driver and wheel.position.z<0. else 0.)*Basis(Vector3.RIGHT,wheel_spin-(PI*.5 if coupe_body else 0.))
 	if absf(global_position.x)>city_limit or absf(global_position.z)>city_limit:
 		global_position.x=clampf(global_position.x,-city_limit,city_limit)
 		global_position.z=clampf(global_position.z,-city_limit,city_limit)
@@ -257,3 +264,31 @@ func respray(color):
 	finish.clearcoat=.87
 	finish.clearcoat_roughness=.105
 	paint_panel.material_override=finish
+
+
+func drive_input(dt,gas,turn,brake):
+	var k=absf(speed)
+	var traction=10.8 if coupe_body else (7.5 if length>5. else 9.2)
+	var wheelbase=clampf(length*.59,1.3,5.4)
+	var braking=brake or (gas*speed<0. and k>.5)
+	brake_on=braking
+	throttle=move_toward(throttle,gas,dt*5.2)
+	steer_input=move_toward(steer_input,turn,dt*(3.1 if turn else 4.4))
+	var previous=speed
+	if braking:
+		speed=move_toward(speed,0.,dt*traction*(1.22 if brake else .91))
+	elif gas!=0.:
+		var power=minf(acceleration,9.3 if coupe_body else 6.3)
+		var top=max_speed if gas>0. else minf(10.,max_speed*.31)
+		speed=move_toward(speed,gas*top,dt*power*absf(throttle)*maxf(.13,1.-.86*pow(k/top,2.)))
+	else:
+		speed=move_toward(speed,0.,dt*(1.08+.00142*k*k))
+	var limit=atan(wheelbase*traction/maxf(1.,k*k))
+	steering_angle=steer_input*minf(.59,limit*1.42+.01)
+	var yaw=clampf(speed*tan(steering_angle)/wheelbase,-minf(1.4,traction/maxf(k,1.)),minf(1.4,traction/maxf(k,1.)))
+	if braking:yaw*=.77
+	rotation.y+=yaw*dt
+	lateral=lerpf(lateral+speed*yaw*dt,0.,1.-exp(-dt*(4.1 if braking else 9.5)))
+	suspension=lerpf(suspension,clampf((previous-speed)/dt*.002,-.03,.04),1.-exp(-dt*6.))
+	model.rotation.x=-suspension
+	model.rotation.z=lerpf(model.rotation.z,-yaw*speed*.004,1.-exp(-dt*7.))

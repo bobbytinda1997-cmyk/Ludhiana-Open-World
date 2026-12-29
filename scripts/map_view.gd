@@ -20,30 +20,43 @@ func _draw() -> void:
 	var origin=(size-Vector2(side,side))*.5
 	var area=Rect2(origin,Vector2(side,side))
 	var center=Vector2.ZERO if full else Vector2(player_pos.x,player_pos.z)
-	var meters=6250. if full else 530.
+	var meters=(20200. if city.mapped else 6250.) if full else 530.
 	var scale_ui=side/meters
 	draw_rect(Rect2(Vector2.ZERO,size),Color("121b1c"))
 	draw_rect(area,Color("536749"))
 	var half=meters/2.
 	var minx=maxi(-12,int(floor((center.x-half)/250.))-1); var maxx=mini(12,int(ceil((center.x+half)/250.))+1)
 	var minz=maxi(-12,int(floor((center.y-half)/250.))-1); var maxz=mini(12,int(ceil((center.y+half)/250.))+1)
-	for ix in range(minx,maxx+1):
-		for iz in range(minz,maxz+1):
-			var pt=world_to_ui(Vector2(ix*250.,iz*250.),center,meters,side,origin)
-			var span=250.*scale_ui
-			var block=Rect2(pt-Vector2(span,span)*.5,Vector2(span,span)).intersection(area)
-			if block.size.x<=0 or block.size.y<=0: continue
-			var d: String=city.district(Vector2i(ix,iz))
-			draw_rect(block,palette.get(d,Color("737963")))
-			var w=city.road_width(ix)*scale_ui; var h=city.road_width(iz)*scale_ui
-			var vert=Rect2(Vector2(pt.x-w/2.,block.position.y),Vector2(w,block.size.y)).intersection(area)
-			var horiz=Rect2(Vector2(block.position.x,pt.y-h/2.),Vector2(block.size.x,h)).intersection(area)
-			draw_rect(vert,Color("c0bdb1")); draw_rect(horiz,Color("d0c5a8"))
-			if not full and d not in ["Punjab Farmland","PAU Green Campus","Sahnewal Airfield"]:
-				for xx in [-1,1]:
-					for zz in [-1,1]:
-						var rect=Rect2(pt+Vector2(xx*span*.27,zz*span*.27)-Vector2(span*.16,span*.16),Vector2(span*.32,span*.32)).intersection(area)
-						draw_rect(rect,Color("676d62"))
+	if city.mapped:
+		clip_contents=true
+		draw_rect(area,Color("27393c"))
+		if full:
+			draw_set_transform(area.get_center(),0.,Vector2.ONE*scale_ui)
+			draw_multiline(city.overview,Color("cdb992"),-1.)
+			draw_set_transform(Vector2.ZERO)
+		else:
+			for road in city.local_roads(player_pos):
+				var a=world_to_ui(Vector2(road[0].x,road[0].z),center,meters,side,origin)
+				var b=world_to_ui(Vector2(road[1].x,road[1].z),center,meters,side,origin)
+				draw_line(a,b,Color("eac678") if road[2]>=11 else Color("8c9e9c"),maxf(1.,road[2]*scale_ui))
+	else:
+		for ix in range(minx,maxx+1):
+			for iz in range(minz,maxz+1):
+				var pt=world_to_ui(Vector2(ix*250.,iz*250.),center,meters,side,origin)
+				var span=250.*scale_ui
+				var block=Rect2(pt-Vector2(span,span)*.5,Vector2(span,span)).intersection(area)
+				if block.size.x<=0 or block.size.y<=0: continue
+				var d: String=city.district(Vector2i(ix,iz))
+				draw_rect(block,palette.get(d,Color("737963")))
+				var w=city.road_width(ix)*scale_ui; var h=city.road_width(iz)*scale_ui
+				var vert=Rect2(Vector2(pt.x-w/2.,block.position.y),Vector2(w,block.size.y)).intersection(area)
+				var horiz=Rect2(Vector2(block.position.x,pt.y-h/2.),Vector2(block.size.x,h)).intersection(area)
+				draw_rect(vert,Color("c0bdb1")); draw_rect(horiz,Color("d0c5a8"))
+				if not full and d not in ["Punjab Farmland","PAU Green Campus","Sahnewal Airfield"]:
+					for xx in [-1,1]:
+						for zz in [-1,1]:
+							var rect=Rect2(pt+Vector2(xx*span*.27,zz*span*.27)-Vector2(span*.16,span*.16),Vector2(span*.32,span*.32)).intersection(area)
+							draw_rect(rect,Color("676d62"))
 	if full:
 		var occupied: Array[Rect2]=[]
 		for label in city.landmarks:

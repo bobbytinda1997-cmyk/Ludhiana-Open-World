@@ -2,6 +2,9 @@ extends Node3D
 const V = preload("res://scripts/visual.gd")
 const CELL: float = 250.0
 const LIMIT: float = 3000.0
+var tile_limit=12
+var world_limit=3000.
+var mapped=false
 var LOAD_RADIUS: int = 1 if OS.has_feature("web") else 2
 const ROAD = Color("373942")
 const CURB = Color("918676")
@@ -62,7 +65,7 @@ void fragment(){
 	asphalt.set_shader_parameter("road_tex",load("res://assets/surfaces/asphalt_02.jpg"))
 	var ground = StaticBody3D.new(); ground.name="Terrain"; add_child(ground)
 	# Each tile supplies its own ground to avoid giant triangles covering the asphalt.
-	V.collision_box(ground,Vector3(0,-.285,0),Vector3(LIMIT*2.+250.,.64,LIMIT*2.+250.))
+	V.collision_box(ground,Vector3(0,-.285,0),Vector3(world_limit*2.+250.,.64,world_limit*2.+250.))
 	request_chunks(at)
 	# All immediate tiles first; other districts stream as the player travels.
 	for i in range(mini(9,queue.size())): _generate(queue.pop_front())
@@ -100,7 +103,7 @@ func request_chunks(p: Vector3) -> void:
 			for j in range(-radius,radius+1):
 				if maxi(abs(i),abs(j))!=radius: continue
 				var c=center+Vector2i(i,j)
-				if abs(c.x)>12 or abs(c.y)>12 or loaded.has(c): continue
+				if abs(c.x)>tile_limit or abs(c.y)>tile_limit or loaded.has(c): continue
 				queue.append(c)
 
 func stream_update(p: Vector3) -> void:

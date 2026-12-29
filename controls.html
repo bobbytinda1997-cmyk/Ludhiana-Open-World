@@ -28,7 +28,7 @@
 <p><a target="_blank" rel="noopener" href="https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6">Ferrari 458 Italia</a> by vicent091036 · <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Reduced mesh, new materials, plates and wheel setup. Head adapted from MakeHuman (CC0).</p></details>
 <div id="pad"><section><button data-code="KeyA" aria-label="Left">◀</button><button data-code="KeyD" aria-label="Right">▶</button></section>
 <section><button data-code="Space">Brake</button><button data-code="KeyS">Rev</button><button data-code="KeyW">Go</button></section>
-<section><button data-code="KeyE">In / Out</button><button data-code="KeyM">Map</button><button data-code="Digit4">Race</button><button data-code="KeyH">Horn</button><button id="more" aria-expanded="false">More</button></section>
+<section><button data-code="KeyE">Use / E</button><button data-code="KeyM">Map</button><button data-code="Digit4">Race</button><button data-code="KeyH">Horn</button><button id="more" aria-expanded="false">More</button></section>
 <section id="extras"><button data-code="KeyC">Camera</button><button data-code="KeyL">Lights</button><button data-code="Digit1">Courier</button><button data-code="Digit2">Factory</button><button data-code="Digit3">Airport</button><button data-code="KeyX">Cancel job</button><button data-code="ShiftLeft">Sprint</button><button data-code="KeyG">Paint</button><button data-code="KeyT">Time</button><button data-code="KeyR">Reset</button></section></div>
 <div id="rotate">Rotate your phone to play</div>
 <script>
@@ -44,5 +44,85 @@
  }
  window.addEventListener('blur',()=>[...held.keys()].forEach(release));
  canvas.addEventListener('click',()=>{if(matchMedia('(pointer:fine)').matches && !document.pointerLockElement)canvas.requestPointerLock?.()});
+})();
+</script>
+<style>
+#front{position:fixed;inset:0;z-index:80;background:#081820;color:#faf1dc;font:500 16px Arial,sans-serif;display:flex;align-items:center;overflow:auto}
+#front[hidden],#front [hidden]{display:none}
+#poster{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#cover{position:absolute;inset:0;background:linear-gradient(90deg,#071419 1%,#08171bee 21%,#0a171d91 45%,transparent 73%),linear-gradient(0deg,#071317ed,transparent 27%)}
+#front article{position:relative;margin-left:7vw;width:43vw}
+#front small,#front footer{font:bold clamp(9px,1vw,15px) Arial;letter-spacing:.18em;text-transform:uppercase;color:#ffba65}
+#front h1{margin:2vh 0 3vh;font:1000 italic clamp(44px,8vw,148px)/.88 Impact,"Arial Black",sans-serif;letter-spacing:-.065em;transform:scaleX(.84);transform-origin:left}
+#front h1 span{display:block;font:800 normal clamp(14px,2.1vw,42px) Arial;letter-spacing:.42em;color:#ffc263;margin:1.3vh 0}
+#front button{display:block;cursor:pointer;color:#f9edd3;background:#0b1b20d9;border:1px solid #ffffff40;text-align:left;font:700 clamp(12px,1.5vw,24px) Arial;padding:1.5vh 1.4vw;margin:1vh 0;width:80%;border-radius:4px;transition:.18s}
+#front button b{float:right;font:22px Arial}
+#front button span{display:block;font:400 clamp(10px,1vw,16px) Arial;margin-top:.55vh;opacity:.83}
+#front button:hover,#front button:focus-visible,#front #drive{background:#ffbd5b;color:#121d23;transform:translateX(.5vw)}
+#front #drive:hover{background:#ffda91}
+#front aside{font:500 clamp(11px,1.25vw,19px)/1.5 Arial;max-width:36vw}
+#front label{display:block;padding:.5vh 0}
+#front footer{position:absolute;bottom:3%;right:4%;color:#fff2cd;letter-spacing:.1em;text-align:right}
+#front a,#osm{color:#eadfc7;letter-spacing:0;font:11px Arial;text-transform:none}
+#osm{position:fixed;bottom:1px;right:3px;background:#0a131aad;text-decoration:none}
+#home6{position:fixed;left:1.5%;top:25%;font:12px Arial;background:#10192599;color:white;border:1px solid #ffffff55;border-radius:12px;padding:4px 10px;cursor:pointer}
+#credits{z-index:6}
+@media(orientation:portrait) and (pointer:coarse){#front{display:none}#rotate{z-index:99}}
+</style>
+<button id="home6" title="Return to title and restart the session">Title</button>
+<a id="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · OpenFreeMap</a>
+<div id="front">
+<svg id="poster" viewBox="0 0 1440 810" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="dusk" x2="0" y2="1"><stop stop-color="#12566b"/><stop offset=".34" stop-color="#e69a67"/><stop offset=".64" stop-color="#ffc76d"/><stop offset="1" stop-color="#b74627"/></linearGradient>
+<linearGradient id="sun6" x2="0" y2="1"><stop stop-color="#fff9c5"/><stop offset="1" stop-color="#ffa542"/></linearGradient>
+<linearGradient id="car6" x2=".2" y2="1"><stop stop-color="#ffdd91"/><stop offset=".25" stop-color="#ef4b25"/><stop offset=".54" stop-color="#ae291c"/><stop offset="1" stop-color="#3f1518"/></linearGradient>
+<pattern id="windows6" width="32" height="40" patternUnits="userSpaceOnUse"><rect width="32" height="40" fill="#233640"/><path fill="#934c37" d="M5 5H26V23H5Z"/><path fill="#ffb05d" d="M6 7H13V21H6Z"/></pattern>
+<g id="tyre6"><ellipse rx="45" ry="62" fill="#08151c" stroke="#ab573c" stroke-width="3"/><ellipse rx="31" ry="46" fill="#35414b" stroke="#e49666" stroke-width="3"/><path stroke="#091b21" stroke-width="10" d="M0-43V43M-30 0H30M-21-31L21 31M-21 31L21-31"/><circle r="7" fill="#ce8152"/></g>
+</defs>
+<path fill="url(#dusk)" d="M0 0H1440V810H0Z"/>
+<circle cx="1020" cy="340" r="217" fill="url(#sun6)"/>
+<path fill="#ffd398" opacity=".55" d="M600 233L1100 219H1480L1140 227ZM733 295L970 289H1340L892 298Z"/>
+<path fill="#984934" d="M0 256H635V355H728V309H810V430H880V370H963V440H1150V334H1270V231H1440V650H0Z"/>
+<path fill="#552e30" d="M982 510V325H968L978 308H986V258H976L996 240L1013 196L1031 240L1052 258H1041V308H1049L1058 325H1045V510Z"/>
+<circle cx="1013" cy="284" r="20" fill="#ffe293"/><path d="M1013 269V284L1025 290" stroke="#3e2d2c" stroke-width="4" fill="none"/>
+<path fill="url(#windows6)" d="M450 136H623V301H761V412H849V578H450ZM1200 389H1292V214H1440V595H1200Z"/>
+<path fill="#102630" d="M0 464L808 522L962 535L1440 451V810H0Z"/>
+<path fill="#884131" d="M890 529L1022 529L1440 810H250Z"/>
+<path fill="#f6a757" d="M937 539L726 810H688ZM1000 539L1368 810H1423Z"/>
+<g stroke="#152631" fill="none"><path stroke-width="14" d="M1321 524L1340 64M1269 113L1409 102M706 533L690 187M636 214H739"/><path stroke-width="3" d="M0 22Q430 367 661 214Q980 399 1292 110L1440 46M0 64Q442 360 700 214Q991 351 1340 107L1440 67M0 99Q409 426 731 214Q1033 411 1391 103L1440 89"/></g>
+<g transform="translate(30 -6)">
+<path fill="#07141b" d="M698 636L1231 570L1392 682L1118 772L611 705Z"/>
+<use href="#tyre6" x="1213" y="663"/><use href="#tyre6" x="840" y="636"/>
+<path fill="url(#car6)" d="M673 620L730 590L883 551Q952 481 1026 478L1128 480Q1172 480 1244 538L1348 550L1382 589L1361 685L1270 708Q1268 602 1223 601Q1175 602 1166 711L893 662Q898 582 847 581Q792 582 789 653L677 641Z"/>
+<path fill="#122732" d="M916 551Q987 480 1078 492L1165 560ZM1100 493L1192 557L1291 547L1157 492Z"/>
+<path fill="#fb9552" d="M682 620L922 563L1203 582L920 577ZM892 651L1138 679L1169 608L1100 662Z"/>
+<path fill="#361b20" d="M1314 613L1370 600L1354 662L1286 673Z"/><circle cx="1331" cy="579" r="18" fill="#4f1a1c" stroke="#ff6437" stroke-width="6"/><circle cx="1331" cy="579" r="10" fill="#ffde7b"/>
+</g></svg>
+<div id="cover"></div>
+<article><small>PB 10　 /　 Punjab, India</small><h1>LUDHIANA<span>CITY ROADS</span></h1>
+<div id="modes"><button id="drive"><b>›</b>Ludhiana Drive<span>Ferozepur Road · Mapped streets &amp; highways</span></button>
+<button id="classic"><b>›</b>City Stories<span>Classic city · Flyover circuit &amp; jobs</span></button>
+<button id="options6">Settings &amp; controls</button></div>
+<aside id="prefs6" hidden><label><input type="checkbox" id="night6"> Start at night</label><label><input type="checkbox" id="mute6"> Mute audio</label><label><input type="checkbox" id="low6"> Performance mode · fewer shadows</label>
+WASD move · Shift sprint · E enter, exit or buy<br>Space brake / jump · M map · 1–3 jobs · 4 race<br>G paint · R recover · Esc pause · F1 help
+<button id="back6">Back</button></aside></article>
+<footer>Street edition　 /　 0.6<br><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · OpenFreeMap</a></footer></div>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+function settings(open){$('prefs6').hidden=!open;$('modes').hidden=open}
+$('options6').onclick=()=>settings(true);$('back6').onclick=()=>settings(false);
+for(const id of ['night6','mute6','low6']){
+ try{$(id).checked=localStorage.getItem(id)==='true'}catch{}
+ $(id).onchange=()=>{try{localStorage.setItem(id,$(id).checked)}catch{}}
+}
+$('home6').onclick=()=>{if(confirm('Return to title? Current trip will end. Saved progress stays.'))location.reload()};
+for(const id of ['drive','classic'])$(id).onclick=()=>{
+ window.ldhMode=id;window.ldhNight=$('night6').checked;window.ldhMute=$('mute6').checked;window.ldhLow=$('low6').checked;
+ $('front').hidden=true;
+ if(id==='drive'){document.querySelector('[data-code=Digit2]').textContent='Freight';document.querySelector('[data-code=Digit3]').textContent='Express'}
+ if(window.launchCity)window.launchCity()
+};
 })();
 </script>

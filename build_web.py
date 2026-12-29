@@ -54,5 +54,5 @@ with tempfile.TemporaryDirectory() as tmp:
     for args in [['--import'],['--export-release','Web',str(out/'index.html')]]:
         subprocess.run([engine,'--headless','--single-threaded-scene',*args],cwd=project,env=dict(os.environ,XDG_DATA_HOME=tmp),check=True)
     page=out/'index.html'
-    page.write_text(page.read_text().replace('</body>',(root/'controls.html').read_text()+'\n</body>'))
+    page.write_text(page.read_text().replace('engine.startGame({','window.launchCity = () => engine.startGame({').replace('</body>',(root/'controls.html').read_text()+'\n</body>'))
     assert (out/'index.wasm').stat().st_size>30000000 and (out/'index.pck').stat().st_size>10000
