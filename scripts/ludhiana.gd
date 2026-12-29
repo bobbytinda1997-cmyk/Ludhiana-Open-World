@@ -16,6 +16,7 @@ func start(at:Vector3)->void:
 	tile_limit=40
 	LOAD_RADIUS=1
 	landmarks=road_names.duplicate()
+	landmarks["Elevated road"]=Vector2(WEST.x,WEST.z)
 	landmarks["Gill Motors"]=Vector2(START.x,START.z)
 	data=FileAccess.get_file_as_bytes("res://assets/streets.bin").decompress_dynamic(8000000,FileAccess.COMPRESSION_GZIP)
 	var off=0
@@ -32,6 +33,7 @@ func start(at:Vector3)->void:
 			off+=9
 		off+=k*6
 	super.start(at)
+	viaduct()
 func district(cell:Vector2i)->String:
 	var best=2000.
 	var result="Ludhiana"
@@ -90,7 +92,7 @@ func _generate(cell:Vector2i)->void:
 				b(r[0]+axis*j+Vector3.UP*.052,Vector3(.145,.016,3.),Color("e9cc8e"),angle)
 			if l>38:
 				var post=mid+right*(w*.5+.55)
-				if post.distance_to(START)>45:
+				if post.distance_to(START)>45 and bridge_distance(post)>11.5:
 					b(post+Vector3.UP*3.8,Vector3(.14,7.6,.14),Color("515159"))
 					b(post-right+Vector3.UP*7.51,Vector3(2.1,.11,.14),Color("515159"),angle)
 					b(post-right*2.+Vector3.UP*7.41,Vector3(.72,.18,.36),Color("eee6c9"),angle)
@@ -100,7 +102,7 @@ func _generate(cell:Vector2i)->void:
 		var p=Vector3(data.decode_s16(o),0,data.decode_s16(o+2))
 		var yaw=data.decode_s16(o+4)*.001+PI/2
 		o+=6
-		if p.distance_to(START)<64.:continue
+		if p.distance_to(START)<64. or bridge_distance(p)<20.:continue
 		if i%5==2:tree(p,1.65)
 		else:frontage(p,yaw,rng.randi_range(2,5),i%9==0)
 	if cell==get_cell(START):
@@ -108,7 +110,7 @@ func _generate(cell:Vector2i)->void:
 		for i in range(-30,31):
 			b(START+SIDE*5.58+EAST*i*2.-Vector3.UP*.104,Vector3(2.,.08,.26),Color("ebac36") if i%2==0 else Color("242833"),.408)
 		for j in range(-3,6):
-			var at=START+EAST*j*15.-SIDE*10.
+			var at=START+EAST*j*15.-SIDE*8.7
 			tree(at,1.24+.1*(j%3))
 			b(at+Vector3.UP*.1,Vector3(12.,.26,1.5),Color("435032"),.408)
 			for shrub in range(-2,3):
@@ -125,12 +127,13 @@ func _generate(cell:Vector2i)->void:
 			frontage(START+EAST*j*16+SIDE*19.,-1.162-PI/2,3+abs(j)%3,true)
 			if j%2==0:tree(START+EAST*(j*16+6)+SIDE*10,1.43)
 		for j in range(-3,4):
-			var post=START+EAST*j*19-SIDE*7
+			var post=START+EAST*j*19-SIDE*6.4
 			b(post+Vector3.UP*4,Vector3(.18,8,.18),Color("4e5356"))
 			b(post+Vector3.UP*7.8+SIDE,Vector3(.18,.12,2.1),Color("4e5356"),.408)
 			sites.append(post+SIDE*2+Vector3.UP*7)
 			for h in [6.6,6.95,7.3]:
 				b(post+Vector3.UP*h+EAST*9.5,Vector3(.035,.035,19.1),Color("242731"),-1.162)
+	route_signs(cell)
 	flush()
 func frontage(p,yaw,floors,signage):
 	var h=3.4*floors
@@ -178,3 +181,98 @@ func street_tick(dt,focus,hour):
 	for i in lamp_pool.size():
 		lamp_pool[i].visible=night and i<sites.size()
 		if lamp_pool[i].visible:lamp_pool[i].position=sites[i]
+
+# OSM Ferozepur Road trunk carriageways, averaged centre. Design heights in metres.
+const WEST=Vector3(-9091,0,4327)
+const EAST_END=Vector3(-6816,0,3376)
+const RISE=7.2
+const APPROACH=132.
+func span(parent,body,from,to,offset,dimensions,color,collision=false):
+	var delta=to-from
+	var yaw=atan2(delta.x,delta.z)
+	var slope=-asin(delta.normalized().y)
+	var rotation=Basis(Vector3.UP,yaw)*Basis(Vector3.RIGHT,slope)
+	var size3=Vector3(dimensions.x,dimensions.y,delta.length()+dimensions.z)
+	var center=(from+to)*.5+rotation*offset
+	var part=V.box(parent,center,size3,color)
+	part.basis=rotation.scaled_local(size3)
+	part.material_override=finish(color)
+	if collision:
+		if absf(delta.y)>1.:size3.z-=.32
+		V.collision_box(body,center,size3).basis=rotation
+
+func bridge_distance(point):
+	return point.distance_to(Geometry3D.get_closest_point_to_segment(point,WEST,EAST_END))
+
+func viaduct():
+	var axis=(EAST_END-WEST).normalized()
+	var width=Vector3(axis.z,0,-axis.x)
+	var length=(EAST_END-WEST).length()
+	var yaw=atan2(axis.x,axis.z)
+	var route=[WEST-Vector3.UP*.12,WEST+axis*APPROACH+Vector3.UP*RISE,EAST_END-axis*APPROACH+Vector3.UP*RISE,EAST_END-Vector3.UP*.12]
+	var cement=Color("b4aca0")
+	tile=Node3D.new()
+	add_child(tile)
+	building_body=StaticBody3D.new()
+	tile.add_child(building_body)
+	for i in 3:
+		var a=route[i]
+		var end=route[i+1]
+		span(tile,building_body,a,end,Vector3(0,-.49,0),Vector3(20.,.92,.08),cement,true)
+		span(tile,building_body,a,end,Vector3(0,-.02,0),Vector3(19.75,.065,.05),ROAD)
+		for lane in [-1,0,1]:
+			span(tile,building_body,a,end,Vector3(lane*9.8,.43,0),Vector3(.42,.86,.04),Color("c7c2b5"),true)
+			span(tile,building_body,a,end,Vector3(lane*9.8,.87,0),Vector3(.49,.065,.04),Color("504e45"))
+		for side in [-1,1]:
+			for offset in [.62,9.12]:
+				span(tile,building_body,a,end,Vector3(side*offset,.028,0),Vector3(.14,.019,0),LINE)
+			for j in range(4,int(a.distance_to(end))-2,10):
+				var p=a+(end-a).normalized()*j
+				b(p+width*side*4.92+Vector3.UP*.052,Vector3(.14,.023,3.65),LINE,yaw)
+	for sign_dir in [1,-1]:
+		var start=WEST if sign_dir==1 else EAST_END
+		var gate=start+axis*sign_dir*32.+Vector3.UP*8.5
+		var board_angle=yaw+PI if sign_dir==1 else yaw
+		for side in [-1,1]:
+			var post=gate+width*side*10.5-Vector3.UP*4.2
+			b(post,Vector3(.24,8.5,.24),Color("525e62"),yaw)
+		b(gate,Vector3(21.4,.27,.28),Color("48555d"),yaw)
+		var pos=gate+width*sign_dir*5.
+		b(pos,Vector3(9.5,2.27,.32),Color("f4eee1"),yaw)
+		b(pos-axis*sign_dir*.165,Vector3(9.29,2.07,.04),Color("165946"),yaw)
+		var title="CITY CENTRE" if sign_dir==1 else "FEROZEPUR"
+		V.sign(tile,title+"\nELEVATED ROAD",pos-axis*sign_dir*.213,board_angle,.63)
+	for d in range(150,int(length-140),32):
+		var p=WEST+axis*d
+		b(p+Vector3.UP*2.75,Vector3(1.8,5.5,2.14),cement,yaw)
+		V.collision_box(building_body,p+Vector3.UP*2.75,Vector3(1.95,5.5,2.3)).rotation.y=yaw
+		b(p+Vector3.UP*5.82,Vector3(17.5,.95,2.5),cement,yaw)
+		for side in [-1,1]:
+			var beam=V.box(tile,p+width*side*2.46+Vector3.UP*4.39,Vector3.ONE,cement)
+			beam.basis=(Basis(Vector3.UP,yaw)*Basis(Vector3.BACK,side*.62)).scaled_local(Vector3(5.48,1.06,2.12))
+			for j in range(-3,4):
+				b(p+axis*j*.7+width*side*1.1+Vector3.UP*.41,Vector3(.45,.82,.7),Color("e4a72d") if j%2 else Color("282727"),yaw)
+		b(p+Vector3.UP*11.,Vector3(.15,7.8,.15),Color("55595b"))
+		b(p+Vector3.UP*14.9,Vector3(5.,.12,.12),Color("55595b"),yaw)
+		for side in [-1,1]:b(p+Vector3.UP*14.82+width*side*2.5,Vector3(1.1,.21,.45),Color("eee6c9"),yaw)
+	flush()
+
+func route_signs(cell):
+	for label in road_names:
+		var coord=road_names[label]
+		var site=Vector3(coord.x,0.,coord.y)
+		if get_cell(site)!=cell or label=="Ferozepur Road":continue
+		var route=nearest(site)
+		var f=route[1]
+		var right=Vector3(f.z,0,-f.x)
+		var yaw=atan2(f.x,f.z)
+		for direction in [-1,1]:
+			var pole=site+right*direction*8.8+f*direction*10.
+			var front=-f*direction
+			b(pole+Vector3.UP*2.1,Vector3(.14,4.2,.14),Color("495051"),yaw)
+			var board=pole+Vector3.UP*3.52
+			b(board,Vector3(5.6,1.62,.165),Color("f5eecc"),yaw)
+			b(board+front*.084,Vector3(5.45,1.49,.032),Color("165946"),yaw)
+			V.sign(tile,label.to_upper()+"\nLUDHIANA",board+front*.125,yaw+(PI if direction==1 else 0.),.41)
+			for h in range(4):
+				b(pole+Vector3.UP*(.19+h*.38),Vector3(.22,.38,.22),Color("f5c457") if h%2==0 else Color("25252a"),yaw)

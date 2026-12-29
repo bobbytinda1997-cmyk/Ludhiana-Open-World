@@ -1,9 +1,15 @@
-# LUDHIANA: CITY ROADS — v0.6
+# LUDHIANA: CITY ROADS — v0.7
 An original native 3D open-world prototype in Godot Engine. Explore a fictionalized, Ludhiana-inspired Punjab city and countryside with third-person walking, driving, traffic, pedestrians, day/night, and delivery jobs.
+
+## v0.7 • Tea break and elevated road
+
+Choose **Ludhiana Drive** and walk about 12 metres along the pavement to the red cart. Press E or Use once to buy a Rs. 20 chai. Watch the vendor pour and your character take a sip. The green cart offers Rs. 35 lassi. The timed actions use a two-joint arm solver with an animated cup and temporarily take over movement and camera control.
+
+Choose **Elevated Road** (native flag `--flyover`) to start in the coupe at the western ramp. The turquoise line on the map shows the playable 2.47 km section. The span follows the general alignment of the paired bridge-tagged trunk ways near Ferozepur Road. Its supports, ramps, height, lane widths and styling are game approximations. The remaining real-world corridor is not fully elevated in the game. Reference material includes the [NHAI corridor plan](https://nhai.gov.in/nhai/Doc/20dec16/6-PlanandProfile.pdf) and [local coverage of the service lanes](https://www.hindustantimes.com/cities/chandigarh-news/elevated-road-from-octroi-post-on-ferozepur-road-on-verka-plant-side-now-open-to-public-101648582234411-amp.html).
 
 ## v0.6 • Ludhiana Drive
 
-[Play in a browser](https://ludhiana-city-roads.vercel.app/?v=06). Choose Ludhiana Drive for mapped roads, or City Stories for the original game. The web title screen offers night start, mute and reduced shadows. For native Drive use `godot -- --roads`. Run `godot --headless -- --roads --test-drive` after import to check mapped travel, braking, entry, the map and a stall transaction. Use a test profile for smoke tests.
+[Play in a browser](https://ludhiana-city-roads.vercel.app/?v=07). Choose Ludhiana Drive for mapped roads, or City Stories for the original game. The web title screen offers night start, mute and reduced shadows. For native Drive use `godot -- --roads`. Run `godot --headless -- --roads --test-drive` after import to check mapped travel, braking, entry, the map and a stall transaction. Use a test profile for smoke tests.
 
 Drive starts on the Ferozepur Road corridor. E enters the red coupe. 1–3 offer trips from the starting area to Mall Road, Gill Road or Chandigarh Road. 4 starts the eastbound sprint. M shows the major routes, while the minimap includes smaller roads. R returns to a nearby road. The target line shows direction, not turn-by-turn directions.
 
@@ -13,7 +19,7 @@ On foot, walk to the coloured carts near spawn and press E (Use on mobile) to bu
 
 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via [OpenFreeMap](https://openfreemap.org/) and [OpenMapTiles](https://openmaptiles.org/). The derived street database [assets/streets.bin](assets/streets.bin) is available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The source tiles were OpenFreeMap planet 20261227_080001_pt, zoom 13, x 5820–5824 and y 3353–3357. See [the conversion script](tools/build_roads.py) for the simplification, metric conversion, segment indexing and procedural placement rules.
 
-The driveable boundary is a 20 km square. Road centre lines are simplified, with estimated widths. The map omits some small streets and flattens overpasses, so it is unsuitable for navigation. Building locations, heights, storefronts, trees and game activities are fictional. Traffic follows nearby road lines and can take wrong turns. Signal simulation is in City Stories. Some roads may overlap on divided highways.
+The driveable boundary is a 20 km square. Road centre lines are simplified, with estimated widths. The map omits some small streets and flattens most overpasses, so it is unsuitable for navigation. Building locations, heights, storefronts, trees and game activities are fictional. Traffic follows nearby road lines and can take wrong turns. Signal simulation is in City Stories. Some roads may overlap on divided highways.
 
 ## Street patrol update
 The Clock Tower neighborhood now has market stalls, utility cables, working signals, more pedestrians and striped curbs. Player and pedestrian models feature jointed legs, shaped clothing and faces. Passenger cars have custom silhouettes and wheel details.
@@ -88,7 +94,7 @@ godot --headless --path Ludhiana_Open_World -- --smoke-test
 The test creates a temporary game reward then restores the saved balance and job count.
 
 ## Important scope and limitations
-This is **v0.6, a playable indie build**, not a finished AAA game. The City Stories street plan is a fictionalized grid inspired by district names, NOT a verified reproduction of real Ludhiana streets or exact landmark architecture. Building and vehicle meshes are procedural, stylized 3D placeholders, not high-fidelity art or real licensed vehicle brands. Building interiors, complex vehicle damage, traffic signals/realistic routing, advanced combat, multiplayer and voice acting are not implemented. Most buildings are collision-enabled facades; the fuel plaza, roads and city grounds are explorable. NPC traffic is simple lane-following rather than a full GTA-style traffic simulation. Performance depends on hardware.
+This is **v0.7, a playable indie build**, not a finished AAA game. The City Stories street plan is a fictionalized grid inspired by district names, NOT a verified reproduction of real Ludhiana streets or exact landmark architecture. Building and vehicle meshes are procedural, stylized 3D placeholders, not high-fidelity art or real licensed vehicle brands. Building interiors, complex vehicle damage, traffic signals/realistic routing, advanced combat, multiplayer and voice acting are not implemented. Most buildings are collision-enabled facades; the fuel plaza, roads and city grounds are explorable. NPC traffic is simple lane-following rather than a full GTA-style traffic simulation. Performance depends on hardware.
 
 The project uses original code, geometry, fictional shop signs and synthetic sound effects; it does not include GTA maps, logos, characters, music or assets. No soundtrack is included. Godot is a separate engine under its own license. This ZIP contains the game project/source, not a precompiled Windows executable; a Windows build requires matching Godot Windows export templates.
 

@@ -57,6 +57,15 @@ func _draw() -> void:
 						for zz in [-1,1]:
 							var rect=Rect2(pt+Vector2(xx*span*.27,zz*span*.27)-Vector2(span*.16,span*.16),Vector2(span*.32,span*.32)).intersection(area)
 							draw_rect(rect,Color("676d62"))
+	if city.mapped:
+		var west=world_to_ui(Vector2(city.WEST.x,city.WEST.z),center,meters,side,origin)
+		var east=world_to_ui(Vector2(city.EAST_END.x,city.EAST_END.z),center,meters,side,origin)
+		draw_line(west,east,Color("42e3d2"),2.5)
+		if not full:
+			var chai=city.START+city.EAST*9.+city.SIDE*9.7
+			var cafe=world_to_ui(Vector2(chai.x,chai.z),center,meters,side,origin)
+			if area.grow(-7).has_point(cafe):
+				draw_circle(cafe,5.,Color("e98234"))
 	if full:
 		var occupied: Array[Rect2]=[]
 		for label in city.landmarks:

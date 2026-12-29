@@ -5,6 +5,7 @@ const Vehicle=preload("res://scripts/vehicle.gd")
 const MapView=preload("res://scripts/map_view.gd")
 const Roads=preload("res://scripts/ludhiana.gd")
 var mapped=false
+var on_ramp=false
 var city: Node3D
 var player: CharacterBody3D
 var player_model: Node3D
@@ -78,14 +79,16 @@ func _ready() -> void:
 		V.cyl_mesh.radial_segments=10
 		V.cyl_mesh.rings=1
 	_set_environment()
-	mapped="--roads" in OS.get_cmdline_user_args()
+	on_ramp="--flyover" in OS.get_cmdline_user_args()
+	mapped=on_ramp or "--roads" in OS.get_cmdline_user_args()
 	if OS.has_feature("web"):
-		mapped=JavaScriptBridge.eval("window.ldhMode==='drive'")
+		on_ramp=JavaScriptBridge.eval("window.ldhMode==='flyover'")
+		mapped=on_ramp or JavaScriptBridge.eval("window.ldhMode==='drive'")
 		if JavaScriptBridge.eval("window.ldhMute===true"): AudioServer.set_bus_mute(0,true)
 		if JavaScriptBridge.eval("window.ldhNight===true"):hour=20.;_update_environment()
 	_load_progress()
 	city=Roads.new() if mapped else City.new(); city.name="CityStreaming"; add_child(city)
-	city.start(Roads.START if mapped else Vector3(18,.15,45))
+	city.start(Roads.WEST if on_ramp else (Roads.START if mapped else Vector3(18,.15,45)))
 	_create_player()
 	_create_camera()
 	if mapped:setup_drive()
@@ -105,10 +108,19 @@ func _ready() -> void:
 		patrol.position=Roads.START+Roads.EAST*61
 		patrol.rotation.y=-1.162
 		if "--test-drive" in OS.get_cmdline_user_args():road_test.call_deferred()
+	if on_ramp:
+		var heading=(Roads.EAST_END-Roads.WEST).normalized()
+		var right=Vector3(-heading.z,0,heading.x)
+		nearest_car=vehicles[0]
+		nearest_car.position=Roads.WEST-heading*14.-right*4.+Vector3.UP*.09
+		nearest_car.rotation.y=atan2(-heading.x,-heading.z)
+		player.position=nearest_car.position
+		camera.position=player.position-heading*6.5+Vector3.UP*2.6
+		_interact()
 	last_pos=player.position
 	ready_game=true
 	if not OS.has_feature("web"): Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
-	message("1–3   Jobs      4   Race      E   Use / drive      F1   Help",5.)
+	message("Elevated Road   /   Follow the left carriageway" if on_ramp else "E   Use / drive     1–3   Jobs     4   Race     F1   Help",5.)
 	# Headless CI can exercise movement, streaming and missions without a display.
 	if "--smoke-test" in OS.get_cmdline_user_args(): _smoke_test.call_deferred()
 
@@ -143,6 +155,7 @@ func _create_player() -> void:
 	player=CharacterBody3D.new(); player.name="Player"; player.position=Vector3(18,.2,44); player.collision_layer=2; player.collision_mask=1|4; player.floor_snap_length=.5; add_child(player)
 	player_collision=CollisionShape3D.new(); var capsule=CapsuleShape3D.new(); capsule.height=1.85; capsule.radius=.35; player_collision.shape=capsule; player_collision.position.y=.93; player.add_child(player_collision)
 	player_model=preload("res://scripts/actor.gd").new()
+	player_model.name="Actor"
 	player.add_child(player_model)
 
 func _create_camera() -> void:
@@ -247,6 +260,20 @@ func _update_npcs(dt: float, focus: Vector3) -> void:
 func _physics_process(dt: float) -> void:
 	if not ready_game or paused or map_open: return
 	var focus=player.position if current_car==null else current_car.position
+	if is_instance_valid(tea):
+		if mapped:drive_tick(dt,focus)
+		else:_update_npcs(dt,focus)
+		city.street_tick(dt,focus,hour)
+		player_model.step(dt,0.)
+		tea.vendor.step(dt,0.)
+		if tea.play(dt):
+			tea.queue_free()
+			tea=null
+			message("Refreshed   /   Hold Sprint for extra speed",2.)
+			camera_yaw=player.rotation.y
+			camera.position=player.position+Vector3(0,1.94,4.).rotated(Vector3.UP,camera_yaw)
+			_update_hud()
+		return
 	boost=maxf(boost-dt,0.)
 	for stall in stalls:stall.actor.step(dt,0.)
 	city.stream_update(focus)
@@ -301,6 +328,9 @@ func _physics_process(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	if not ready_game: return
+	if is_instance_valid(tea):
+		tea.frame(camera)
+		return
 	motor.stream_paused=paused or map_open or current_car==null
 	if current_car and not paused and not map_open:
 		var k=absf(current_car.speed)
@@ -339,6 +369,7 @@ func _find_nearest_car(focus: Vector3) -> void:
 		if d<best: nearest_car=car; best=d
 
 func _interact() -> void:
+	if is_instance_valid(tea):return
 	if current_car==null and market_near()!=null:
 		buy(market_near())
 		return
@@ -362,7 +393,7 @@ func _interact() -> void:
 	else: message("Move closer to a parked vehicle.",2.0)
 
 func _input(event: InputEvent) -> void:
-	if not ready_game: return
+	if not ready_game or is_instance_valid(tea): return
 	if event is InputEventScreenDrag and not paused and not map_open:
 		camera_yaw-=event.relative.x*.005
 		camera_pitch=clampf(camera_pitch-event.relative.y*.003,.06,.9)
@@ -867,6 +898,7 @@ var honk_time=0.
 func walker(root,index):
 	var actor=preload("res://scripts/actor.gd").new()
 	actor.style=index%3
+	actor.phase=traffic_rng.randf()
 	root.add_child(actor)
 	actor.outfit(index)
 	return actor
@@ -880,6 +912,14 @@ func walker_tick(ped,dt,focus):
 		if (node.position-focus).dot(ped.direction)<0:ped.direction=-ped.direction
 	ped.hurry=hurry
 	var speed=ped.speed if hurry<=0. else 4.5
+	if near<2. and current_car==null and (focus-node.position).dot(ped.direction)>.12:
+		speed*=smoothstep(.78,1.83,near)
+		if near<.91:ped.direction=-ped.direction
+	if mapped and near<45.:
+		for cart in stalls:
+			if cart.pos.distance_to(node.position)<2. and (cart.pos-node.position).dot(ped.direction)>.12:
+				ped.direction=-ped.direction
+				break
 	var proposed=node.position+ped.direction*speed*dt
 	var cell=city.get_cell(proposed)
 	var along_z=absf(ped.direction.z)>.5
@@ -949,6 +989,7 @@ func garage():
 	_save_progress()
 	message("Gill Motors   /   "+PAINT_NAMES[paint_index]+"   /   Saved")
 
+var tea
 var stalls=[]
 var boost=0.
 func make_markets():
@@ -976,17 +1017,19 @@ func make_markets():
 			for j in 36:
 				V.sphere(stall,Vector3(-1.25+(j%12)*.22,1.16,.33-floor(j/12.)*.24),Vector3.ONE*.22,[Color("ca3019"),Color("edad23"),Color("79a730")][int(j/12.)])
 		else:
-			for j in 7:V.cylinder(stall,Vector3(-.16+j*.186,1.16,.27),Vector3(.12,.22,.12),Color("eaddc9"))
-			V.cylinder(stall,Vector3(-.8,1.33,0),Vector3(.64,.55,.64),metal)
-			V.cylinder(stall,Vector3(-.8,1.63,0),Vector3(.69,.065,.69),Color("454342"))
+			for j in 7:V.cylinder(stall,Vector3(.32+j*.111,1.117,-.2),Vector3(.091,.14,.091),Color("eaddc9"))
+			V.cylinder(stall,Vector3(-1.09,1.27,0),Vector3(.45,.43,.45),metal)
+			V.cylinder(stall,Vector3(-1.09,1.495,0),Vector3(.5,.04,.5),Color("454342"))
 		var actor=walker(stall,i+1)
-		actor.position=Vector3(0,0,-.81)
+		actor.position=Vector3(0,0,-.57)
 		actor.rotation.y=PI
+		if i==0:
+			V.sign(stall,"MASALA CHAI    /    Rs. 20",Vector3(0,2.57,1.164),0.,.173)
 		stalls.append({"actor":actor,"pos":stall.position,"price":[20,35,50][i],"duration":[30,60,100][i],"item":["Masala chai","Sweet lassi","Fruit plate"][i]})
 
 func market_near():
 	for stall in stalls:
-		if stall.pos.distance_to(player.position)<3.55:return stall
+		if stall.pos.distance_to(player.position)<3.25:return stall
 	return null
 func buy(stall):
 	if cash<stall.price:
@@ -995,7 +1038,20 @@ func buy(stall):
 	cash-=stall.price
 	boost+=stall.duration
 	_save_progress()
-	message("%s   /   Hold Sprint for extra speed"%stall.item)
+	if stall.item=="Fruit plate":
+		message("Fruit plate   /   Hold Sprint for extra speed")
+		return
+	tea=preload("res://scripts/tea.gd").new()
+	stall.actor.get_parent().add_child(tea)
+	tea.serve(player,stall)
+	player.position=tea.seat
+	player.rotation.y=tea.counter.rotation.y
+	player.velocity=Vector3.ZERO
+	player_model.position.y=0.
+	interaction_label.get_parent().get_parent().visible=false
+	notice_label.get_parent().visible=false
+	money_label.text="Rs. %d"%cash
+	tea.play(0.)
 
 func setup_drive():
 	var home=Roads.START
@@ -1048,7 +1104,9 @@ func drive_tick(dt,focus):
 			car.speed_goal=traffic_goal(car)
 			car.brake_on=car.speed_goal<car.speed-.5
 		car.tick(dt)
-	for ped in pedestrians:walker_tick(ped,dt,focus)
+	for ped in pedestrians:
+		walker_tick(ped,dt,focus)
+		if is_instance_valid(tea) and ped.node.position.distance_to(player.position)<2.65:ped.node.visible=false
 	spawn_timer-=dt
 	if spawn_timer>0:return
 	spawn_timer=.85
@@ -1098,7 +1156,18 @@ func road_test():
 	cash=100
 	player.position=stalls[0].pos-Roads.SIDE*2.
 	_interact()
-	assert(cash==80 and boost>0)
+	assert(cash==80 and boost>0 and tea!=null)
+	_interact()
+	assert(cash==80)
+	for i in 210:
+		player_model.step(1./60.,0.)
+		tea.vendor.step(1./60.,0.)
+		tea.play(1./60.)
+	print("Sip error ",tea.rim_error)
+	assert(tea.rim_error<.025 and tea.cup.global_position.y>1.45 and tea.cup.rotation.x>.72)
+	for i in 100:
+		await get_tree().physics_frame
+	assert(tea==null)
 	cash=saved
 	_save_progress()
 	for key in city.road_names:
